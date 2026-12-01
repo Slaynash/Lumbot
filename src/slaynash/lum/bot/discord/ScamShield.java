@@ -8,6 +8,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -1031,7 +1032,7 @@ public class ScamShield {
         return event.getMessage().getAttachments().stream().parallel()
             .map(attachment -> scanPhoto(attachment, event))
             .filter(Objects::nonNull)
-            .collect(Collectors.toMap(SimpleEntry::getKey, SimpleEntry::getValue));
+            .collect(Collectors.toMap(SimpleEntry::getKey, SimpleEntry::getValue, Integer::max));
     }
 
     private static SimpleEntry<String, Integer> scanPhoto(Message.Attachment attachment, MessageReceivedEvent event) {
@@ -1217,7 +1218,7 @@ public class ScamShield {
         // Initialize the SHA-256 MessageDigest instance
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         // Stream the file through a DigestInputStream to automatically update the digest
-        new DigestInputStream(is, md).readAllBytes();
+        new DigestInputStream(is, md).transferTo(OutputStream.nullOutputStream());
         // Get the final byte array and format it into a hexadecimal string
         return HexFormat.of().formatHex(md.digest());
     }

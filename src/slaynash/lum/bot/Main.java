@@ -32,6 +32,7 @@ import net.dv8tion.jda.api.events.guild.member.update.GuildMemberUpdateNicknameE
 import net.dv8tion.jda.api.events.guild.member.update.GuildMemberUpdatePendingEvent;
 import net.dv8tion.jda.api.events.guild.update.GuildUpdateOwnerEvent;
 import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent;
+import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.message.MessageDeleteEvent;
@@ -430,6 +431,16 @@ public class Main extends ListenerAdapter {
         }
         catch (Exception e) {
             ExceptionUtils.reportException("Exception while handling ButtonInteraction event:", e);
+        }
+    }
+
+    @Override
+    public void onModalInteraction(@NotNull ModalInteractionEvent event) {
+        try {
+            SlashManager.modalSubmitted(event);
+        }
+        catch (Exception e) {
+            ExceptionUtils.reportException("Exception while handling ModalInteraction event:", e);
         }
     }
 

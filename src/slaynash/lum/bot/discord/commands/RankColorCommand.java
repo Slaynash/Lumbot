@@ -35,8 +35,8 @@ public class RankColorCommand extends Command {
                     return;
                 }
                 for (Role r:event.getMember().getRoles()) {
-                    Color color = r.getColor();
-                    if (r.getColor() != null && r.getName() != null && r.getName().startsWith("#") && r.getName().length() == 7 && r.getName().toLowerCase().equals(String.format("#%02x%02x%02x", color.getRed(), color.getGreen(), color.getBlue()))) {
+                    Color color = r.getColors().getPrimary();
+                    if (color != null && r.getName() != null && r.getName().startsWith("#") && r.getName().length() == 7 && r.getName().toLowerCase().equals(String.format("#%02x%02x%02x", color.getRed(), color.getGreen(), color.getBlue()))) {
                         event.getGuild().removeRoleFromMember(event.getMember(), r).queue();
                     }
                 }

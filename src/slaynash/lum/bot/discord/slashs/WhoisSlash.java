@@ -44,15 +44,22 @@ public class WhoisSlash extends Slash {
         if (profile != null && profile.getAccentColor() != null)
             color = profile.getAccentColorRaw();
         else if (member != null)
-            color = member.getColorRaw();
+            color = member.getColors().getPrimaryRaw();
         eb.setColor(color);
 
         String displayName = member != null ? member.getEffectiveName() : user.getEffectiveName();
         eb.setAuthor(displayName + (user.isBot() ? " [BOT]" : ""), null, user.getEffectiveAvatarUrl());
         eb.setTitle("User Information");
         eb.setThumbnail(member != null ? member.getEffectiveAvatarUrl() : user.getEffectiveAvatarUrl());
-        if (profile != null && profile.getBannerUrl() != null)
-            eb.setImage(profile.getBannerUrl());
+        String memberBanner = member != null ? member.getBannerUrl() : null;
+        String profileBanner = profile != null ? profile.getBannerUrl() : null;
+        if (memberBanner != null) {
+            eb.setImage(memberBanner);
+            if (profileBanner != null)
+                eb.addField("Account Banner", "[View account banner](" + profileBanner + ")", false);
+        }
+        else if (profileBanner != null)
+            eb.setImage(profileBanner);
 
         eb.setDescription(user.getAsMention() + (member == null ? "\n*Not a member of this server*" : ""));
 
@@ -80,7 +87,7 @@ public class WhoisSlash extends Slash {
             String roleText = roles.isEmpty() ? "None" : roles.stream().limit(MAX_ROLES_SHOWN).map(Role::getAsMention).collect(Collectors.joining(" "));
             if (roles.size() > MAX_ROLES_SHOWN)
                 roleText += " *+" + (roles.size() - MAX_ROLES_SHOWN) + " more*";
-            eb.addField("🎭 Roles [" + roles.size() + "]", roleText, false);
+            eb.addField("Roles [" + roles.size() + "]", roleText, false);
 
             var flags = member.getFlags();
             if (!flags.isEmpty())

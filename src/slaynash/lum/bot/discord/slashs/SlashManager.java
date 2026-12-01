@@ -8,6 +8,7 @@ import java.util.Map.Entry;
 
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
@@ -54,6 +55,11 @@ public class SlashManager {
         }
 
         event.reply("Unknown button click").queue();
+    }
+
+    public static void modalSubmitted(ModalInteractionEvent event) {
+        if (event.getModalId().equals(SlashConfig.GUILD_ID_MODAL))
+            SlashConfig.modalSubmit(event);
     }
 
     protected static void registerSlash(Slash command) {
