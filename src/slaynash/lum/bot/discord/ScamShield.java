@@ -1024,6 +1024,7 @@ public class ScamShield {
         }
     }
 
+    private static final long MAX_SCAN_IMAGE_PIXELS = 25_000_000L;
     private static final DecimalFormat df = new DecimalFormat("#.##");
     private static Map<String, Integer> photoCheck(MessageReceivedEvent event) {
         event.getMessage().getAttachments().stream().filter(Message.Attachment::isImage).findFirst().ifPresent(a -> loadScamImages());
@@ -1036,6 +1037,11 @@ public class ScamShield {
     private static SimpleEntry<String, Integer> scanPhoto(Message.Attachment attachment, MessageReceivedEvent event) {
         if (!attachment.isImage())
             return null;
+        if ((long) attachment.getWidth() * attachment.getHeight() > MAX_SCAN_IMAGE_PIXELS) {
+            // Decoding and converting huge images exhausts the heap
+            System.out.println("Skipping oversized image: " + attachment.getUrl() + " (" + attachment.getWidth() + "x" + attachment.getHeight() + ")");
+            return null;
+        }
         String hash;
         SimpleEntry<String, Integer> result = null;
         SimilarityResult similarityResultOld = new SimilarityResult(0.0, "none");
@@ -1124,9 +1130,20 @@ public class ScamShield {
             }
             reportPhoto(attachment, hash, similarityResult, similarityResultOld, failedToReadImage, blackCompare, elapsedTimeOld, elapsedTime, event);
         }
+        catch (OutOfMemoryError e) {
+            System.out.println("Out of memory scanning image: " + attachment.getUrl());
+            return null;
+        }
         catch (Exception e) {
             if (e.getMessage() != null && e.getMessage().contains("404"))
                 return null; //ignore 404 errors, they are usually temporary
+            for (Throwable t = e; t != null; t = t.getCause()) {
+                if (t instanceof okhttp3.internal.http2.StreamResetException || t instanceof java.net.SocketTimeoutException) {
+                    // Discord CDN reset the stream mid-download; transient, nothing to scan
+                    System.out.println("Attachment download interrupted for photoCheck: " + attachment.getUrl() + " (" + t.getMessage() + ")");
+                    return null;
+                }
+            }
             ExceptionUtils.reportException("Failed photoCheck in SS", e);
         }
         return result;
