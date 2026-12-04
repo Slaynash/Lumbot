@@ -5,11 +5,10 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -209,6 +208,11 @@ public class UnityVersionMonitor {
                     msi.rows.addAll(msr);
             }
             System.out.println("Done loading MonoStructs cache");
+        }
+        catch (NoSuchFileException e) {
+            System.out.println("MonoStructs cache not found at "
+                + Paths.get("unityversionsmonitor/monoStructCache.json").toAbsolutePath()
+                + "; it will be initialized when checks are enabled.");
         }
         catch (Exception e) {
             ExceptionUtils.reportException("Failed to load MonoStructs cache", e);
@@ -630,24 +634,12 @@ public class UnityVersionMonitor {
 
 
     private static class UnityICall {
-        public final String icall;
-        public final byte[] icallUtf8;
-        public final String[] unityVersions;
-        public final String assemblyName;
-        public final String returnType;
-        public final String[] parameters;
-        public final List<UnityICall> oldICalls = new ArrayList<>(0);
-
-        public UnityICall(String icall, String[] unityVersions, String assemblyName, String returnType, String[] parameters, UnityICall... oldICalls) {
-            this.icall = icall;
-            this.icallUtf8 = icall.getBytes(StandardCharsets.UTF_8);
-            this.unityVersions = unityVersions;
-            this.assemblyName = assemblyName;
-            this.returnType = returnType;
-            this.parameters = parameters;
-            if (oldICalls != null)
-                Collections.addAll(this.oldICalls, oldICalls);
-        }
+        public String icall;
+        public String[] unityVersions;
+        public String assemblyName;
+        public String returnType;
+        public String[] parameters;
+        public List<UnityICall> oldICalls = new ArrayList<>();
     }
 
     private static class MonoStructInfo {

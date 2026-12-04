@@ -6,7 +6,7 @@ Lum Discord Bot
 
 Make a file in the working path called `.settings.conf` with the following content add your own Discord token and SQL database:
 
-```
+```ini
 DISCORD_TOKEN=
 MAIN_BOT=
 PING_URL=

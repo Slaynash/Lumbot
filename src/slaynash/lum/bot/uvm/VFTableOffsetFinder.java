@@ -21,7 +21,7 @@ public class VFTableOffsetFinder implements AutoCloseable {
         this.imageBase = is64bit ? 0x180000000L : 0x10000000L;
     }
 
-    public void close() throws Exception {
+    public void close() throws IOException {
         dllReader.close();
     }
 

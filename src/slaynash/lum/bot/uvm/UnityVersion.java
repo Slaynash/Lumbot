@@ -1,78 +1,58 @@
 package slaynash.lum.bot.uvm;
 
+import java.util.regex.Pattern;
+
 public record UnityVersion(String stream, String version, String fullVersion, String downloadUrl,
                            String downloadUrlIl2CppWin)
 {
 
+    private static final Pattern validVersionPattern = Pattern.compile(
+        "^(?:[3-5]\\.\\d"
+            + "|20(1[7-9]|2\\d)\\.[1-4]"
+            + "|(?:[6-9]\\d{3}|[1-9]\\d{4,})\\.\\d+)"
+            + "\\.\\d+(?:[ab]\\d+)?$");
+
     public static boolean isValid(String version) {
-        // ([3-5]\.\d)
-        // ((20(1[7-9]|2\d))\.[1-4])
-        // => ^(([3-5]\.\d)|((20(1[7-9]|2\d))\.[1-4]))\.\d+$
-        return version.matches("^(([3-5]\\.\\d)|((20(1[7-9]|2\\d))\\.[1-4]))\\.\\d+$");
+        return validVersionPattern.matcher(version).matches();
     }
 
     public static int compare(String left, String right) {
-        int[] leftparts = getNumbers(left);
-        int[] rightparts = getNumbers(right);
+        int[] leftParts = getNumbers(left);
+        int[] rightParts = getNumbers(right);
 
-        float leftsum = leftparts[0] * 10000L + leftparts[1] * 100L + leftparts[2] + (leftparts.length > 3 ? leftparts[3] / 100f : 0);
-        float rightsum = rightparts[0] * 10000L + rightparts[1] * 100L + rightparts[2] + (rightparts.length > 3 ? rightparts[3] / 100f : 0);
+        float leftValue = leftParts[0] * 10000L + leftParts[1] * 100L + leftParts[2] + (leftParts.length > 3 ? leftParts[3] / 100f : 0);
+        float rightValue = rightParts[0] * 10000L + rightParts[1] * 100L + rightParts[2] + (rightParts.length > 3 ? rightParts[3] / 100f : 0);
 
-        return Float.compare(leftsum, rightsum);
+        return Float.compare(leftValue, rightValue);
     }
 
-    private static int[] getNumbers(String s) {
-        //replace all non digit characters with a dot
-        s = s.replaceAll("[^\\d]", ".");
+    private static int[] getNumbers(String version) {
+        version = version.replaceAll("[^\\d]", ".");
 
-        String[] numbersS = s.split("\\.");
-        int[] numbers = new int[numbersS.length];
-        for (int i = 0; i < numbersS.length; ++i)
-            numbers[i] = Integer.parseInt(numbersS[i]);
+        String[] parts = version.split("\\.");
+        int[] numbers = new int[parts.length];
+        for (int i = 0; i < parts.length; i++)
+            numbers[i] = Integer.parseInt(parts[i]);
 
         return numbers;
     }
 
-    /*
-    public static boolean isOverOrEqual(String currentversion, String validversion)
-    {
-        String[] versionparts = currentversion.split("\\.");
-
-        String[] validversionparts = validversion.split("\\.");
-
-        if (
-            Integer.parseInt(versionparts[0]) >= Integer.parseInt(validversionparts[0]) &&
-            Integer.parseInt(versionparts[1]) >= Integer.parseInt(validversionparts[1]) &&
-            Integer.parseInt(versionparts[2]) >= Integer.parseInt(validversionparts[2]))
+    public static boolean isOverOrEqual(String currentVersion, String[] validVersions) {
+        if (validVersions == null || validVersions.length == 0)
             return true;
 
-        return false;
-    }
-    */
+        int[] currentParts = getNumbers(currentVersion);
+        for (String validVersion : validVersions) {
+            int[] validParts = getNumbers(validVersion);
 
-    public static boolean isOverOrEqual(String currentversion, String[] validversions) {
-        if (validversions == null || validversions.length == 0)
-            return true;
-
-        currentversion = currentversion.replaceAll("[^\\d]", ".");
-
-        String[] versionparts = currentversion.split("\\.");
-
-        for (String validversion : validversions) {
-
-            String[] validversionparts = validversion.split("\\.");
-
-            if (
-                Integer.parseInt(versionparts[0]) >= Integer.parseInt(validversionparts[0]) &&
-                Integer.parseInt(versionparts[1]) >= Integer.parseInt(validversionparts[1]) &&
-                Integer.parseInt(versionparts[2]) >= Integer.parseInt(validversionparts[2]))
+            if (currentParts[0] >= validParts[0] &&
+                currentParts[1] >= validParts[1] &&
+                currentParts[2] >= validParts[2])
                 return true;
-
         }
 
         return false;
     }
-
 
     public static class Comparator implements java.util.Comparator<String> {
         @Override
