@@ -639,7 +639,7 @@ public class UnityVersionMonitor {
         public String assemblyName;
         public String returnType;
         public String[] parameters;
-        public List<UnityICall> oldICalls = new ArrayList<>();
+        public final List<UnityICall> oldICalls = new ArrayList<>();
     }
 
     private static class MonoStructInfo {

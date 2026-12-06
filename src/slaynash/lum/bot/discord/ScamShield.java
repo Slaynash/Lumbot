@@ -1077,13 +1077,20 @@ public class ScamShield {
             }
             if (attachmentImage == null) {
                 System.out.println("Failed to read image from attachment: " + attachment.getUrl());
-                ExceptionUtils.reportException("Failed to read image with hash " + hash, new IOException("Image.IO.read returned null"));
+                System.out.println("Image format may be unsupported or file may be corrupted. Hash: " + hash);
                 failedToReadImage = true;
-                //save to disk for manual review
-                File outputfile = new File("failed_to_read_images/" + hash.substring(0, 8) + "_" + attachment.getFileName());
-                outputfile.getParentFile().mkdirs(); // Create directories if they don't exist
-                imgIS.reset();
-                Files.copy(imgIS, outputfile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                try {
+                    //save to disk for manual review
+                    File outputfile = new File("failed_to_read_images/" + hash.substring(0, 8) + "_" + attachment.getFileName());
+                    outputfile.getParentFile().mkdirs(); // Create directories if they don't exist
+                    imgIS.reset();
+                    Files.copy(imgIS, outputfile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                    System.out.println("Saved unreadable image to disk for manual review: " + outputfile.getAbsolutePath());
+                } catch (Exception saveEx) {
+                    System.out.println("Failed to save unreadable image to disk: " + saveEx.getMessage());
+                    // Don't report this as an exception - it's not critical to the bot's operation
+                }
+                return null;
             }
             else {
                 // Check for similarity against all known images and keep the one with the highest similarity score

@@ -279,31 +279,68 @@ public class MessageLogger {
     }
 
     private static FileUpload fetchMedia(String url, long maxSize) {
-        try {
-            String refreshedURL = Utils.refreshMediaURL(url);
-            InputStream response = Utils.downloadRequestIS(refreshedURL);
+        int maxRetries = 3;
+        long initialBackoffMs = 100;
 
-            byte[] bytes = response.readAllBytes();
-            response.close();
+        for (int attempt = 0; attempt < maxRetries; attempt++) {
+            try {
+                String refreshedURL = Utils.refreshMediaURL(url);
+                InputStream response = Utils.downloadRequestIS(refreshedURL);
 
-            if (bytes.length > maxSize) {
-                System.err.println("File size exceeds the maximum allowed size of " + maxSize + " bytes. File size: " + bytes.length + " bytes");
-                return null; // Return null if the file is too big
-            }
+                byte[] bytes = response.readAllBytes();
+                response.close();
 
-            String fileName = Utils.extractFileName(url);
-
-            return FileUpload.fromData(bytes, fileName).asSpoiler();
-        }
-        catch (Exception e) {
-            for (Throwable t = e; t != null; t = t.getCause()) {
-                if (t.getMessage() != null && t.getMessage().contains("status code: 404")) {
-                    System.out.println("Media no longer available (404): " + url);
+                if (bytes.length > maxSize) {
+                    System.err.println("File size exceeds the maximum allowed size of " + maxSize + " bytes. File size: " + bytes.length + " bytes");
                     return null;
                 }
+
+                String fileName = Utils.extractFileName(url);
+                return FileUpload.fromData(bytes, fileName).asSpoiler();
             }
-            ExceptionUtils.reportException("Failed to fetch media for Log", e);
-            return null;
+            catch (Exception e) {
+                for (Throwable t = e; t != null; t = t.getCause()) {
+                    if (t.getMessage() != null && t.getMessage().contains("status code: 404")) {
+                        System.out.println("Media no longer available (404): " + url);
+                        return null;
+                    }
+                }
+
+                boolean isTimeout = false;
+                for (Throwable t = e; t != null; t = t.getCause()) {
+                    String msg = t.getClass().getSimpleName();
+                    if (msg.contains("TimeoutException") || msg.contains("SocketTimeoutException") ||
+                        t.getMessage() != null && t.getMessage().contains("timed out"))
+                    {
+                        isTimeout = true;
+                        break;
+                    }
+                }
+
+                if (isTimeout && attempt < maxRetries - 1) {
+                    long backoffMs = initialBackoffMs * (long) Math.pow(2, attempt);
+                    System.out.println("Timeout fetching media (attempt " + (attempt + 1) + "/" + maxRetries + "), retrying in " + backoffMs + "ms: " + url);
+                    try {
+                        Thread.sleep(backoffMs);
+                    }
+                    catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        ExceptionUtils.reportException("Failed to fetch media for Log", e);
+                        return null;
+                    }
+                    continue;
+                }
+
+                if (attempt < maxRetries - 1) {
+                    System.out.println("Failed to fetch media (attempt " + (attempt + 1) + "/" + maxRetries + "), retrying: " + url);
+                    continue;
+                }
+
+                ExceptionUtils.reportException("Failed to fetch media for Log", e);
+                return null;
+            }
         }
+
+        return null;
     }
 }

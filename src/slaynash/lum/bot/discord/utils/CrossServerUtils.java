@@ -102,7 +102,7 @@ public final class CrossServerUtils {
     private static void saveGuildCount(int count) {
         lastGuildCount = count;
         try (BufferedWriter writer = Files.newBufferedWriter(Paths.get("storage/guildcount.txt"))) {
-            writer.write(String.valueOf(count));
+            writer.write(count);
         }
         catch (IOException e) {
             ExceptionUtils.reportException("Failed to save Guild Count", e);

@@ -272,7 +272,7 @@ public class Steam {
         previousChangeNumber = callback.getCurrentChangeNumber();
 
         try (BufferedWriter writer = Files.newBufferedWriter(Paths.get("storage/previousSteamChange.txt"))) {
-            writer.write(String.valueOf(previousChangeNumber));
+            writer.write(previousChangeNumber);
         }
         catch (IOException e) {
             ExceptionUtils.reportException("Failed to save previousSteamChange", e);

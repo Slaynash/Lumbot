@@ -45,7 +45,7 @@ Unicode is nice and good. Why should one ever want to strip diacritic marks? The
 
 Let's assume you're writing a software for a multinational industry to manage its employees. Since it's a multinational it has employees from all around the world with exotic (invented) names like "Franco Lorè" or "Stjepan Bebić". The management will be very displeased when it will discover that if they look for "Bebic" they won't find Stjepan.
 
-Another example: you're managing a travel agency web site. A customer logs in, looks for travel offers for "cote d'Azur" and then goes away because your web site knows nothing about "cote d'Azur", it just knows "côte d'Azur".
+Another example: you're managing a travel agency website. A customer logs in, looks for travel offers for "cote d'Azur" and then goes away because your website knows nothing about "cote d'Azur", it just knows "côte d'Azur".
 
 So: you should use Unicode whenever it's possible, but you should also know when "dumb it down".
 
@@ -99,7 +99,7 @@ JUnidecode
 
 JUnidecode is a Java port of [Text::Unidecode](http://search.cpan.org/~sburke/Text-Unidecode-0.04/lib/Text/Unidecode.pm) perl module by Sean M. Burke, who deserves all the credit. Ça va sans dire that any bug in JUnicode is all my fault.
 
-JUnidecode official web site is [https://github.com/gcardone/junidecode]()
+JUnidecode official website is [https://github.com/gcardone/junidecode]()
 
 JUnidecode has only one class, gcardone.junidecode.Junidecode, which, as of version 0.1, has only one method: public String unidecode(String s). It takes a String and transliterates it to a valid 7-bit ASCII String (obviously it also strips diacritic marks). For example:
 
