@@ -164,7 +164,8 @@ public class MelonScannerApisManager {
 
             int pagingOffset = 0;
             boolean doneFetching = false;
-            boolean retriedEmpty = false;
+            int emptyResponseRetries = 0;
+            final int maxEmptyResponseRetries = 3;
 
             List<MelonApiMod> apiMods = new ArrayList<>();
 
@@ -196,22 +197,32 @@ public class MelonScannerApisManager {
                     responseBody = decompressedStream.toByteArray();
                 }
                 String responseString = new String(responseBody).trim();
-                if (responseString.length() <= 4) {
-                    // Empty responses are sometimes transient, so only report if the retry is empty too
-                    if (!retriedEmpty) {
-                        retriedEmpty = true;
+                if (responseString.isEmpty()) {
+                    if (++emptyResponseRetries <= maxEmptyResponseRetries) {
+                        Thread.sleep(2 * 1000);
                         continue;
                     }
                     ExceptionUtils.reportException("Received empty JSON for " + api.name);
                     break;
                 }
-                retriedEmpty = false;
                 if (responseString.charAt(0) == '<') {
                     ExceptionUtils.reportException("Received HTML for " + api.name);
                     break;
                 }
 
                 JsonElement data = gson.fromJson(responseString, JsonElement.class);
+                if (data == null || data.isJsonNull()
+                    || data.isJsonObject() && data.getAsJsonObject().isEmpty()
+                    || data.isJsonArray() && data.getAsJsonArray().isEmpty())
+                {
+                    if (++emptyResponseRetries <= maxEmptyResponseRetries) {
+                        Thread.sleep(2 * 1000);
+                        continue;
+                    }
+                    ExceptionUtils.reportException("Received empty JSON for " + api.name);
+                    break;
+                }
+                emptyResponseRetries = 0;
 
                 // Script pass
 

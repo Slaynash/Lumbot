@@ -107,10 +107,12 @@ public class Steam {
         BufferedReader reader;
         try {
             reader = new BufferedReader(new FileReader("storage/previousSteamChange.txt"));
-            previousChangeNumber = Integer.parseInt(reader.readLine());
+            String line = reader.readLine();
             reader.close();
+            // Blank/invalid file: 0 makes the first changelist response only record the latest number
+            previousChangeNumber = line == null || line.isBlank() ? 0 : Integer.parseInt(line.trim());
         }
-        catch (IOException e) {
+        catch (IOException | NumberFormatException e) {
             ExceptionUtils.reportException("Failed to load previousSteamChange", e);
         }
 
@@ -267,16 +269,20 @@ public class Steam {
         if (callback.getCurrentChangeNumber() <= previousChangeNumber)
             return;
 
+        boolean noPreviousChange = previousChangeNumber <= 0;
         System.out.println("Changelist " + previousChangeNumber + " -> " + callback.getCurrentChangeNumber() + " (" + callback.getAppChanges().size() + " apps, " + callback.getPackageChanges().size() + " packages)");
 
         previousChangeNumber = callback.getCurrentChangeNumber();
 
         try (BufferedWriter writer = Files.newBufferedWriter(Paths.get("storage/previousSteamChange.txt"))) {
-            writer.write(previousChangeNumber);
+            writer.write(Integer.toString(previousChangeNumber));
         }
         catch (IOException e) {
             ExceptionUtils.reportException("Failed to save previousSteamChange", e);
         }
+
+        if (noPreviousChange)
+            return;
 
         for (Entry<Integer, PICSChangeData> changeDataPair : callback.getAppChanges().entrySet()) {
             Integer gameID = changeDataPair.getKey();
