@@ -3,6 +3,13 @@
     "configurations": [
         {
             "type": "java",
+            "name": "Main",
+            "request": "launch",
+            "mainClass": "slaynash.lum.bot.Main",
+            "projectName": "Lumbot-Lumbot"
+        },
+        {
+            "type": "java",
             "name": "Launch",
             "request": "launch",
             "mainClass": "slaynash.lum.bot.Main",

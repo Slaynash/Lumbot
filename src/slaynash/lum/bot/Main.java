@@ -301,7 +301,7 @@ public class Main extends ListenerAdapter {
     public void onMessageReceived(MessageReceivedEvent event) {
         if (!event.getAuthor().isBot()) MessageLogger.logMessage(event);
         if (event.isFromType(ChannelType.PRIVATE)) {
-            PrivateMessagesHandler.handle(event);
+            Thread.ofVirtual().start(() -> PrivateMessagesHandler.handle(event));
         }
         else {
             ServerMessagesHandler.handle(event);
@@ -312,9 +312,13 @@ public class Main extends ListenerAdapter {
     public void onMessageUpdate(@NotNull MessageUpdateEvent event) {
         if (event.getAuthor().isBot()) return;
         if (!MessageProxy.edits(event) && !event.isFromType(ChannelType.PRIVATE)) {
-            ScamShield.checkForFishing(event);
+            Thread.ofVirtual().start(() -> {
+                ScamShield.checkForFishing(event);
+                MessageLogger.updateMessage(event);
+            });
         }
-        MessageLogger.updateMessage(event);
+        else
+            MessageLogger.updateMessage(event);
     }
 
     @Override

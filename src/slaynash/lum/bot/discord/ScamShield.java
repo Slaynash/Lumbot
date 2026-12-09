@@ -10,10 +10,14 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.IDN;
+import java.net.MalformedURLException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -40,6 +44,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,7 +52,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -58,9 +62,12 @@ import javax.imageio.ImageIO;
 import com.google.common.net.InternetDomainName;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.Permission;
+import net.dv8tion.jda.api.components.actionrow.ActionRow;
+import net.dv8tion.jda.api.components.buttons.Button;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Invite;
 import net.dv8tion.jda.api.entities.Member;
@@ -68,6 +75,7 @@ import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.channel.ChannelType;
 import net.dv8tion.jda.api.entities.channel.unions.MessageChannelUnion;
+import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.message.MessageDeleteEvent;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.events.message.MessageUpdateEvent;
@@ -91,7 +99,7 @@ public class ScamShield {
     private static final ConcurrentLinkedQueue<MessageReceivedEvent> allMessages = new ConcurrentLinkedQueue<>();
     private static final ConcurrentLinkedQueue<HandledServerMessageContext> handledMessages = new ConcurrentLinkedQueue<>();
     private static final ConcurrentHashMap<Instant, ServerChannel> handledTriggers = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<Long, ScheduledFuture<?>> ssQueuedMap = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<ModerationKey, Instant> moderationCooldowns = new ConcurrentHashMap<>();
     private static final Map<String, Integer> ssTerms = new HashMap<>() {{ //Keys must be all lowercase and no space, do test term with Junidecode because it can cause some weird results
             put("@everyone", 2);
             put("@here", 2);
@@ -185,11 +193,20 @@ public class ScamShield {
             put("dollar", 1);
         }};
     private static final List<String> grabifylist = List.of(
+            "account.beauty", // Additional domains from https://gist.github.com/JonasLong/82e98e4072ba592f130edc53cdaa386d
+            "barefoot.pics",
+            "bathtub.pics",
             "bmwforum.co", // pulled from https://gist.github.com/M-rcus/9af3207273bf5d30b28c2e3892f1a412
             "catsnthing.com",
             "catsnthings.fun",
+            "cheapcinema.club",
+            "clickthis.photo",
             "crabrave.pw",
+            "crypto-o.click",
+            "cryp-o.online",
             "curiouscat.club",
+            "customer.autos",
+            "customersupport.click",
             "datasig.io",
             "datauth.io",
             "dateing.club",
@@ -197,35 +214,79 @@ public class ScamShield {
             "disçordapp.com",
             "fortnight.space",
             "fortnitechat.site",
+            "foot.wiki",
             "freegiftcards.co",
+            "gamer.hair",
+            "gamer.tattoo",
+            "gamergirl.pro",
             "gaming-at-my.best",
             "gamingfun.me",
             "grabify.link",
             "headshot.monster",
+            "imagehost.pics",
+            "imagehub.fun",
             "imageshare.best",
+            "imagestash.pics",
+            "imagevault.cloud",
+            "imghost.pics",
             "joinmy.site",
             "leancoding.co",
+            "location.cyou",
             "locations.quest",
             "lovebird.guru",
+            "map-s.online",
+            "mapss.icu",
+            "massive.boats",
+            "massive.mom",
             "minecräft.com",
+            "mymap.icu",
+            "mymap.quest",
+            "mymassive.pics",
+            "mymassive.store",
+            "mymassive.top",
             "mypic.icu",
+            "mypicparade.pics",
+            "myprivate.pics",
+            "myprivate.yachts",
+            "noodshare.pics",
             "otherhalf.life",
             "partpicker.shop",
+            "photospace.life",
+            "photovault.pics",
+            "photovault.store",
+            "pichost.pics",
+            "picshare.hair",
+            "picshare.mom",
+            "picshost.pics",
+            "picturestash.mom",
+            "plz.life",
             "progaming.monster",
             "quickmessage.us",
             "screenshare.host",
+            "screenshare.pics",
+            "screensnaps.top",
             "screenshot.best",
+            "sharevault.cloud",
             "shrekis.life",
             "sportshub.bar",
             "spottyfly.com",
+            "stonks.boats",
+            "stonks.fun",
             "stopify.co",
+            "sugma.mom",
             "särahah.eu",
             "särahah.pl",
+            "thisdomainislong.lol",
+            "toes.beauty",
+            "toldyouso.lol",
+            "toldyouso.pics",
             "trulove.guru",
             "xda-developers.us",
+            "xtube.chat",
             "yourmy.monster",
             "youshouldclick.us",
-            "yoütu.be"
+            "yoütu.be",
+            "yum.mom"
         );
 
     // must be lowercase
@@ -237,20 +298,43 @@ public class ScamShield {
     private record SimilarityResult(double similarity, String scamImageName) {
     }
 
+    private record ModerationKey(long guildId, long userId) {
+    }
+
+    private enum ModerationAction {
+        NONE, KICK, BAN
+    }
+
+    private record SavedSuspiciousImage(SimilarityResult similarity, Path path) {
+    }
+
     private static final List<ScamImageReference> scamImages = new ArrayList<>();
     private static final Path scamImagesFolder = Paths.get("scamImages/");
-    private static final HashMap<String, SimilarityResult> savedSuspiciousImages = new HashMap<>();
+    private static final Path suspiciousImagesFolder = Paths.get("suspiciousImages/");
+    private static final String PROMOTE_PHOTO_BUTTON = "scam-photo:";
+    private static final long SUSPICIOUS_PHOTO_REPORT_CHANNEL = 1536358577868898324L;
+    private static final long PHOTO_REPORT_CHANNEL = 1525606939613200545L;
+    private static final int MAX_SAVED_SUSPICIOUS_IMAGES = 10_000;
+    private static final Map<String, SavedSuspiciousImage> savedSuspiciousImages = new LinkedHashMap<>(16, 0.75f, true);
+    private static long nextSuspiciousImageCleanup;
 
     public static void loadScamImages() {
         synchronized (scamImages) {
-            int scamImagesCount = scamImagesFolder.toFile().listFiles().length;
-            if (scamImagesCount == scamImages.size()) return; //no need to reload if the count is the same
+            try {
+                Files.createDirectories(scamImagesFolder);
+                List<Path> imagePaths;
+                try (var paths = Files.list(scamImagesFolder)) {
+                    imagePaths = paths.toList();
+                }
+                int scamImagesCount = imagePaths.size();
+                if (scamImagesCount == scamImages.size()) return; //no need to reload if the count is the same
 
-            System.out.println("Loading scam images from scamImages/ folder, found " + scamImagesCount + " images");
-            List<ScamImageReference> newScamImages = new ArrayList<>();
-            savedSuspiciousImages.clear();
-            try (var paths = Files.list(scamImagesFolder)) {
-                for (Path path : paths.toList()) {
+                System.out.println("Loading scam images from scamImages/ folder, found " + scamImagesCount + " images");
+                List<ScamImageReference> newScamImages = new ArrayList<>();
+                synchronized (savedSuspiciousImages) {
+                    savedSuspiciousImages.clear();
+                }
+                for (Path path : imagePaths) {
                     // Load each image file
                     if (Files.isRegularFile(path)) {
                         try {
@@ -385,12 +469,8 @@ public class ScamShield {
             ssFoundTerms.put("domainAge", domainAge * 3);
 
         for (String url : Utils.extractUrls(message.toString())) {
-            do {
-                url = getRedirect(url);
-            } while (url != null && !url.equals("GrabifyLink"));
-            if (url != null && url.equals("GrabifyLink")) {
+            if (isGrabifyRedirect(url))
                 ssFoundTerms.put("GrabifyLink", instaKick + 1);
-            }
         }
         if (ssFoundTerms.values().stream().reduce(0, Integer::sum) > 1) {
             if (event.getMessage().getInvites().size() > 1)
@@ -434,7 +514,7 @@ public class ScamShield {
         if (guildconfig != null && !guildconfig.ScamShield()) {
             return false;
         }
-        allMessages.removeIf(m -> event.getMessageIdLong() == m.getMessageIdLong()); //remove original message if edited, needs to be before ssValue
+        pruneMessageHistory(Instant.now(), event.getMessageIdLong());
         handledTriggers.entrySet().removeIf(entry -> entry.getKey().until(Instant.now(), ChronoUnit.SECONDS) > 30); //remove all triggers older than 1 minute
 
         if (handledTriggers.containsValue(new ServerChannel(event.getGuild().getId(), event.getAuthor().getId()))) {
@@ -446,13 +526,8 @@ public class ScamShield {
         ScamResults suspiciousResults = ssValue(event);
 
         allMessages.add(event);
-        if (suspiciousResults.suspiciousValue == 0)
+        if (suspiciousResults.suspiciousValue == 0 && !suspiciousResults.massPing)
             return false;
-
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        allMessages.removeIf(m -> m.getMessage().getTimeCreated().toLocalDateTime().until(now, ChronoUnit.MINUTES) > 6); //remove saved messages for crosspost checks
-        handledMessages.removeIf(m -> m.creationTime.until(now, ChronoUnit.MINUTES) > 3); //remove all saved messages that is older than 3 minutes
-        handledMessages.removeIf(m -> event.getMessageIdLong() == m.messageReceivedEvent.getMessageIdLong()); //remove original message if edited
 
         suspiciousResults.calulatedValue = suspiciousResults.suspiciousValue;
         if (suspiciousResults.calulatedValue <= 3 && suspiciousResults.calulatedValue > 0)
@@ -482,6 +557,14 @@ public class ScamShield {
         }
 
         return false;
+    }
+
+    private static void pruneMessageHistory(Instant now, long messageId) {
+        allMessages.removeIf(m -> messageId == m.getMessageIdLong()
+            || !m.getMessage().getTimeCreated().toInstant().isAfter(now.minus(7, ChronoUnit.MINUTES)));
+        LocalDateTime handledCutoff = LocalDateTime.ofInstant(now, ZoneOffset.UTC).minusMinutes(4);
+        handledMessages.removeIf(m -> !m.creationTime.isAfter(handledCutoff)
+            || messageId == m.messageReceivedEvent.getMessageIdLong());
     }
 
     public static boolean checkForFishingPrivate(MessageReceivedEvent event) {
@@ -526,15 +609,13 @@ public class ScamShield {
             }
             return true;
         });
-        boolean status = false;
-        List<Guild> affectedGuilds = new ArrayList<>(mutualGuilds.size());
+        Map<Guild, ModerationAction> affectedGuilds = new LinkedHashMap<>();
         for (Guild guild : mutualGuilds) {
-            if (handleBan(event, guild.getIdLong(), suspiciousResults)) {
-                status = true;
-                affectedGuilds.add(guild);
-            }
+            ModerationAction action = performModeration(event, guild.getIdLong(), suspiciousResults);
+            if (action != ModerationAction.NONE)
+                affectedGuilds.put(guild, action);
         }
-        if (status) {
+        if (!affectedGuilds.isEmpty()) {
             String id;
             if (event.getChannelType() == ChannelType.PRIVATE) id = "Private";
             else id = event.getGuild().getId();
@@ -543,7 +624,7 @@ public class ScamShield {
 
             reportCrossbanToDevs(event, suspiciousResults, affectedGuilds);
         }
-        return status;
+        return !affectedGuilds.isEmpty();
     }
 
     private static void handleMassPings(MessageReceivedEvent event, ScamResults suspiciousResults) {
@@ -562,14 +643,24 @@ public class ScamShield {
     }
 
     public static boolean handleBan(MessageReceivedEvent event, long guildID, ScamResults suspiciousResults) {
-        boolean status = false;
+        return performModeration(event, guildID, suspiciousResults) != ModerationAction.NONE;
+    }
+
+    private static ModerationAction performModeration(MessageReceivedEvent event, long guildID, ScamResults suspiciousResults) {
+        ModerationAction action = ModerationAction.NONE;
+        ModerationKey key = new ModerationKey(guildID, event.getAuthor().getIdLong());
+        if (!beginModeration(key, Instant.now()))
+            return action;
         try {
             Guild guild = event.getJDA().getGuildById(guildID);
-            assert guild != null;
+            if (guild == null) {
+                System.out.println("Guild " + guildID + " is no longer available for Scam Shield moderation");
+                return action;
+            }
             Member member = guild.getMember(event.getAuthor());
             if (member == null) {
                 System.out.println(event.getAuthor().getEffectiveName() + " is no longer in " + guild.getName());
-                return false;
+                return action;
             }
             String sourceName;
             boolean cross;
@@ -595,9 +686,6 @@ public class ScamShield {
             else {
                 ssBan = false;
             }
-            ScheduledFuture<?> ssQueued = ssQueuedMap.getOrDefault(guildID, null);
-            if (ssQueued != null && !ssQueued.isDone()) // used to prevent multiple bans/kicks if they sent scam many times within the same second, cooldown for four seconds
-                    return false;
             System.out.println("Now " + (ssBan ? "Banning " : "Kicking ") + usernameWithTag + " from " + guild.getName());
             EmbedBuilder embedBuilder = new EmbedBuilder()
                 .setTimestamp(Instant.now())
@@ -617,27 +705,31 @@ public class ScamShield {
                 else if (guild.getOwner() != null)
                     guild.getOwner().getUser().openPrivateChannel().flatMap(channel -> channel.sendMessageEmbeds(embedBuilder.build())).queue(null, m -> System.out.println("Failed to open dms with guild owner to send SS is higher role then Mine."));
             }
-            else if (guild.getSelfMember().hasPermission(Permission.BAN_MEMBERS)) {
-                event.getAuthor().openPrivateChannel().flatMap(channel -> channel.sendMessage("You have been automatically been " + (ssBan ? "Banned" : "Kicked") + " from " + guild.getName() +
-                    " by Scam Shield. We highly recommend that you change your password immediately.")).queue(null, m -> System.out.println("Failed to open dms with scammer"));
-                if (!dm)
-                    handledTriggers.put(Instant.now(), new ServerChannel(guild.getId(), event.getAuthor().getId()));
-                if (ssBan)
-                    member.ban(1, TimeUnit.DAYS).reason("Banned by Lum's Scam Shield").queue();
-                else
-                    member.ban(1, TimeUnit.DAYS).reason("Kicked by Lum's Scam Shield").queue(s -> guild.unban(event.getAuthor()).reason("Kicked by Lum's Scam Shield").queue());
-                embedBuilder.setDescription("User **" + usernameWithTag + "** (*" + userId + "*) was " + (cross ? "cross " : "") + (ssBan ? "Banned" : "Kicked") + " by the Scam Shield");
-                status = true;
-            }
-            else if (guild.getSelfMember().hasPermission(Permission.KICK_MEMBERS)) {
-                event.getAuthor().openPrivateChannel().flatMap(channel -> channel.sendMessage("You have been automatically been Kicked from " + guild.getName() +
-                    " by Scam Shield. We highly recommend that you change your password immediately.")).queue(null, m -> System.out.println("Failed to open dms with scammer"));
-                if (!dm)
-                    handledTriggers.put(Instant.now(), new ServerChannel(guild.getId(), event.getAuthor().getId()));
-                member.kick().reason("Kicked by Lum's Scam Shield").queue();
-                embedBuilder.setDescription("User **" + usernameWithTag + "** (*" + userId + "*) was Kicked by the Scam Shield");
+            else if (ssBan && guild.getSelfMember().hasPermission(Permission.BAN_MEMBERS)
+                || guild.getSelfMember().hasPermission(Permission.KICK_MEMBERS))
+            {
+                ModerationAction requestedAction = ssBan && guild.getSelfMember().hasPermission(Permission.BAN_MEMBERS)
+                    ? ModerationAction.BAN : ModerationAction.KICK;
+                try {
+                    action = executeModeration(member, requestedAction);
+                }
+                catch (RuntimeException e) {
+                    ExceptionUtils.reportException("Failed to " + requestedAction + " member in guild " + guildID, e);
+                    embedBuilder.setDescription("Lum failed to " + requestedAction.toString().toLowerCase(Locale.ROOT) + " **" + usernameWithTag + "** (*" + userId + "*). Check the bot logs.");
+                }
 
-                if (guild.getSelfMember().hasPermission(Permission.MESSAGE_MANAGE) && !dm) { // there are no messages in guild if scam came from dm
+                if (action != ModerationAction.NONE) {
+                    String actionName = action == ModerationAction.BAN ? "Banned" : "Kicked";
+                    event.getAuthor().openPrivateChannel().flatMap(channel -> channel.sendMessage("You have been automatically been " + actionName + " from " + guild.getName() +
+                        " by Scam Shield. We highly recommend that you change your password immediately.")).queue(null, m -> System.out.println("Failed to open dms with scammer"));
+                    if (!dm)
+                        handledTriggers.put(Instant.now(), new ServerChannel(guild.getId(), event.getAuthor().getId()));
+                    embedBuilder.setAuthor((cross ? "Cross " : "") + (action == ModerationAction.BAN ? "Ban" : "Kick")
+                        + (cross ? " from " + sourceName : " Report"), null, "https://cdn.discordapp.com/avatars/275759980752273418/05d2f38ca37928426f7c49b191b8b552.webp");
+                    embedBuilder.setDescription("User **" + usernameWithTag + "** (*" + userId + "*) was " + (cross ? "cross " : "") + actionName + " by the Scam Shield");
+                }
+
+                if (action == ModerationAction.KICK && guild.getSelfMember().hasPermission(Permission.MESSAGE_MANAGE) && !dm) { // there are no messages in guild if scam came from dm
                     List<Message> messagelist = new ArrayList<>();
                     suspiciousResults.sameauthormessages.forEach(m -> {
                         if (m.messageReceivedEvent.getGuild().getSelfMember().hasPermission(m.messageReceivedEvent.getChannel().asGuildMessageChannel(), Permission.VIEW_CHANNEL, Permission.MESSAGE_MANAGE)) {
@@ -659,19 +751,17 @@ public class ScamShield {
                         }
                     });
                     System.out.println("Removing " + messagelist.size() + " messages");
-                    messagelist.forEach(m -> m.delete().queue(/*success*/ null, /*failure*/ f -> System.out.println("Message failed to be deleted, most likely removed")));
                 }
-                else if (!dm) {
+                else if (action == ModerationAction.KICK && !dm) {
                     System.out.println("Lum does not have MESSAGE_MANAGE perm");
                     String temp = "";
                     if (!embedBuilder.getDescriptionBuilder().toString().isBlank())
                         temp = embedBuilder.getDescriptionBuilder() + "\n";
                     embedBuilder.setDescription(temp + "Lum failed to remove messages from **" + usernameWithTag + "** (*" + userId + "*) because I don't have manage message perms.");
                 }
-                status = true;
             }
             else
-                embedBuilder.setDescription("Lum failed to " + (ssBan ? "Banned" : "Kicked") + " **" + usernameWithTag + "** (*" + userId + "*) for scam because I don't have " + (ssBan ? "Banned" : "Kicked") + " perms");
+                embedBuilder.setDescription("Lum failed to " + (ssBan ? "ban or kick" : "kick") + " **" + usernameWithTag + "** (*" + userId + "*) for scam because I don't have the required permissions.");
 
             if (reportChannel != null) {
                 StringBuilder sb;
@@ -681,7 +771,7 @@ public class ScamShield {
                     sb.append("\n").append(suspiciousResults.ssFoundTerms);
                 }
                 else {
-                    sb = new StringBuilder(usernameWithTag + " " + userId + " was " + (ssBan ? "Banned" : "Kicked") + " from " + sourceName);
+                    sb = new StringBuilder(usernameWithTag + " " + userId + " was flagged by Scam Shield in " + sourceName);
                     suspiciousResults.sameauthormessages.forEach(a -> sb
                         .append("\n")
                         .append(Junidecode.unidecode(a.messageReceivedEvent.getMessage().getContentRaw()))
@@ -697,9 +787,9 @@ public class ScamShield {
                         .append("\n"));
                 }
                 if (guild.getSelfMember().hasPermission(reportChannel.asGuildMessageChannel(), Permission.MESSAGE_EMBED_LINKS))
-                    ssQueuedMap.put(guildID, reportChannel.sendMessageEmbeds(embedBuilder.build()).addFiles(FileUpload.fromData(sb.toString().getBytes(), usernameWithTag + ".txt")).queueAfter(4, TimeUnit.SECONDS));
+                    reportChannel.sendMessageEmbeds(embedBuilder.build()).addFiles(FileUpload.fromData(sb.toString().getBytes(), usernameWithTag + ".txt")).queueAfter(4, TimeUnit.SECONDS);
                 else if (guild.getSelfMember().hasPermission(reportChannel.asGuildMessageChannel(), Permission.MESSAGE_SEND))
-                    ssQueuedMap.put(guildID, reportChannel.sendMessage(embedBuilder.getDescriptionBuilder().toString()).addFiles(FileUpload.fromData(sb.toString().getBytes(), usernameWithTag + ".txt")).queueAfter(4, TimeUnit.SECONDS));
+                    reportChannel.sendMessage(embedBuilder.getDescriptionBuilder().toString()).addFiles(FileUpload.fromData(sb.toString().getBytes(), usernameWithTag + ".txt")).queueAfter(4, TimeUnit.SECONDS);
             }
             else if (!dm && event.getGuild() == guild) {
                 embedBuilder.getDescriptionBuilder().append("\nTo admins: Use the command `/log` to set the report channel.");
@@ -712,10 +802,28 @@ public class ScamShield {
         catch (Exception e) {
             ExceptionUtils.reportException("Failed handleBan in SS", e);
         }
-        return status;
+        finally {
+            moderationCooldowns.replace(key, Instant.MAX, Instant.now().plusSeconds(4));
+        }
+        return action;
     }
 
-    private static void reportCrossbanToDevs(MessageReceivedEvent event, ScamResults suspiciousResults, List<Guild> mutualGuilds) {
+    private static boolean beginModeration(ModerationKey key, Instant now) {
+        moderationCooldowns.entrySet().removeIf(entry -> !entry.getValue().isAfter(now));
+        return moderationCooldowns.putIfAbsent(key, Instant.MAX) == null;
+    }
+
+    private static ModerationAction executeModeration(Member member, ModerationAction action) {
+        if (action == ModerationAction.BAN)
+            member.ban(1, TimeUnit.DAYS).reason("Banned by Lum's Scam Shield").complete();
+        else if (action == ModerationAction.KICK)
+            member.kick().reason("Kicked by Lum's Scam Shield").complete();
+        else
+            throw new IllegalArgumentException("No moderation action requested");
+        return action;
+    }
+
+    private static void reportCrossbanToDevs(MessageReceivedEvent event, ScamResults suspiciousResults, Map<Guild, ModerationAction> affectedGuilds) {
         String usernameWithTag = event.getAuthor().getEffectiveName();
         String userId = event.getAuthor().getAsMention();
         StringBuilder sb = new StringBuilder(usernameWithTag + " " + userId + " got flagged as scammer");
@@ -727,27 +835,30 @@ public class ScamShield {
         embedBuilder.setAuthor("Shield Report", null, "https://cdn.discordapp.com/avatars/275759980752273418/05d2f38ca37928426f7c49b191b8b552.webp");
 
         sb.append("\nImpacted guilds:\n");
-        for (Guild guild : mutualGuilds) {
-            GuildConfiguration guildConfig = DBConnectionManagerLum.getGuildConfig(guild.getIdLong());
-            String actionTaken = guildConfig.ScamShieldBan() ? "Ban" : "Kick";
-            sb.append("\n").append(guild.getName()).append(": ").append(actionTaken);
-        }
+        affectedGuilds.forEach((guild, action) -> sb.append("\n").append(guild.getName()).append(": ").append(action));
 
         sb.append("\n\n").append("Messages that got flagged as scammer:");
 
-        suspiciousResults.sameauthormessages.forEach(a -> sb
-            .append("\n")
-            .append(Junidecode.unidecode(a.messageReceivedEvent.getMessage().getContentRaw()))
-            .append("\n")
-            .append(a.messageReceivedEvent.getMessage().getAttachments().stream().map(Message.Attachment::getUrl).collect(Collectors.joining("\n")))
-            .append(a.messageReceivedEvent.getMessage().getAttachments().isEmpty() ? "" : "\n")
-            .append(a.suspiciousResults.suspiciousValue)
-            .append(" point")
-            .append(a.suspiciousResults.suspiciousValue > 1 ? "s in " : " in ")
-            .append(a.messageReceivedEvent.getChannel().getName())
-            .append(" for ")
-            .append(a.suspiciousResults.ssFoundTerms)
-            .append("\n"));
+        if (suspiciousResults.sameauthormessages == null) {
+            sb.append("\nDM: ").append(Junidecode.unidecode(event.getMessage().getContentRaw()))
+                .append("\n").append(event.getMessage().getAttachments().stream().map(Message.Attachment::getUrl).collect(Collectors.joining("\n")))
+                .append("\n").append(suspiciousResults.ssFoundTerms);
+        }
+        else {
+            suspiciousResults.sameauthormessages.forEach(a -> sb
+                .append("\n")
+                .append(Junidecode.unidecode(a.messageReceivedEvent.getMessage().getContentRaw()))
+                .append("\n")
+                .append(a.messageReceivedEvent.getMessage().getAttachments().stream().map(Message.Attachment::getUrl).collect(Collectors.joining("\n")))
+                .append(a.messageReceivedEvent.getMessage().getAttachments().isEmpty() ? "" : "\n")
+                .append(a.suspiciousResults.suspiciousValue)
+                .append(" point")
+                .append(a.suspiciousResults.suspiciousValue > 1 ? "s in " : " in ")
+                .append(a.messageReceivedEvent.getChannel().getName())
+                .append(" for ")
+                .append(a.suspiciousResults.ssFoundTerms)
+                .append("\n"));
+        }
 
         JDAManager.getJDA().getTextChannelById(1536358720118849608L).sendMessageEmbeds(embedBuilder.build()).addFiles(FileUpload.fromData(sb.toString().getBytes(), usernameWithTag + ".txt")).queue();
     }
@@ -862,19 +973,22 @@ public class ScamShield {
     }
 
     private static ZonedDateTime getRdapRegistrationDate(String domain) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) URI.create("https://rdap.org/domain/" + domain).toURL().openConnection();
-        connection.setRequestProperty("Accept", "application/rdap+json");
-        connection.setConnectTimeout(5000);
-        connection.setReadTimeout(5000);
+        IOException rdapFailure;
+        HttpURLConnection connection = null;
         try {
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK)
-                return getWhoisRegistrationDate(domain);
+            connection = (HttpURLConnection) URI.create("https://rdap.org/domain/" + domain).toURL().openConnection();
+            connection.setRequestProperty("Accept", "application/rdap+json");
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
+            int responseCode = connection.getResponseCode();
+            if (responseCode != HttpURLConnection.HTTP_OK)
+                throw new IOException("RDAP returned HTTP " + responseCode);
 
             try (InputStream input = connection.getInputStream();
                  InputStreamReader inputReader = new InputStreamReader(input, StandardCharsets.UTF_8))
             {
                 JsonObject response = JsonParser.parseReader(inputReader).getAsJsonObject();
-                if (response.has("events")) {
+                if (response.has("events") && response.get("events").isJsonArray()) {
                     for (JsonElement event : response.getAsJsonArray("events")) {
                         JsonObject eventObject = event.getAsJsonObject();
                         if (eventObject.has("eventAction")
@@ -889,8 +1003,22 @@ public class ScamShield {
 
             throw new IOException("RDAP response did not include a registration date");
         }
+        catch (IOException | JsonParseException | DateTimeParseException e) {
+            rdapFailure = e instanceof IOException ioException
+                ? ioException
+                : new IOException("Failed to parse RDAP response for " + domain, e);
+        }
         finally {
-            connection.disconnect();
+            if (connection != null)
+                connection.disconnect();
+        }
+
+        try {
+            return getWhoisRegistrationDate(domain);
+        }
+        catch (IOException whoisFailure) {
+            whoisFailure.addSuppressed(rdapFailure);
+            throw whoisFailure;
         }
     }
 
@@ -1009,19 +1137,59 @@ public class ScamShield {
         public List<HandledServerMessageContext> sameauthormessages;
     }
 
-    private static String getRedirect(String url) {
-        try {
-            if (grabifylist.stream().anyMatch(url.toLowerCase()::contains)) {
-                return "GrabifyLink";
+    private static boolean isGrabifyRedirect(String url) {
+        Set<String> visited = new HashSet<>();
+        int redirects = 0;
+        while (url != null && visited.add(url)) {
+            if (isGrabifyHost(url))
+                return true;
+            if (redirects++ >= 10) {
+                System.out.println("Stopped following a URL after 10 redirects");
+                return false;
             }
-            HttpURLConnection con = (HttpURLConnection) (URI.create(url).toURL().openConnection());
+            url = getRedirect(url);
+        }
+        if (url != null)
+            System.out.println("Stopped following a cyclic redirect");
+        return false;
+    }
+
+    private static boolean isGrabifyHost(String url) {
+        try {
+            URI uri = URI.create(url);
+            if (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme()))
+                return false;
+            String host = IDN.toUnicode(IDN.toASCII(uri.toURL().getHost(), IDN.USE_STD3_ASCII_RULES)).toLowerCase(Locale.ROOT);
+            if (host.endsWith("."))
+                host = host.substring(0, host.length() - 1);
+            String normalizedHost = host;
+            return grabifylist.stream().anyMatch(domain -> normalizedHost.equals(domain) || normalizedHost.endsWith("." + domain));
+        }
+        catch (IllegalArgumentException | MalformedURLException e) {
+            System.out.println("Invalid URL in Grabify check: " + url);
+            return false;
+        }
+    }
+
+    private static String getRedirect(String url) {
+        HttpURLConnection con = null;
+        try {
+            URI uri = URI.create(url);
+            if (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme()))
+                return null;
+            con = (HttpURLConnection) uri.toURL().openConnection();
             con.setInstanceFollowRedirects(false);
             con.setConnectTimeout(5000);
             con.setReadTimeout(5000);
-            return con.getHeaderField("Location"); // null if no redirect
+            String location = con.getHeaderField("Location");
+            return location == null ? null : uri.resolve(location).toString();
         }
         catch (Exception e) {
             return null;
+        }
+        finally {
+            if (con != null)
+                con.disconnect();
         }
     }
 
@@ -1056,13 +1224,13 @@ public class ScamShield {
             hash = getISHash(imgIS);
 
             // Directly returns if already flagged
-            SimilarityResult savedSuspiciousImage;
+            SavedSuspiciousImage savedSuspiciousImage;
             synchronized (savedSuspiciousImages) {
-                savedSuspiciousImage = savedSuspiciousImages.get(hash);
+                savedSuspiciousImage = getSavedSuspiciousImage(hash);
             }
             if (savedSuspiciousImage != null) {
-                if (savedSuspiciousImage.similarity >= CONFIRMED_IMAGE_THRESHOLD)
-                    return new SimpleEntry<>("[ScamImage " + savedSuspiciousImage.scamImageName + "]", 3);
+                if (savedSuspiciousImage.similarity.similarity >= CONFIRMED_IMAGE_THRESHOLD)
+                    return new SimpleEntry<>("[ScamImage " + savedSuspiciousImage.similarity.scamImageName + "]", 3);
             }
 
             imgIS.reset(); // Reset the stream to the marked position
@@ -1086,7 +1254,8 @@ public class ScamShield {
                     imgIS.reset();
                     Files.copy(imgIS, outputfile.toPath(), StandardCopyOption.REPLACE_EXISTING);
                     System.out.println("Saved unreadable image to disk for manual review: " + outputfile.getAbsolutePath());
-                } catch (Exception saveEx) {
+                }
+                catch (Exception saveEx) {
                     System.out.println("Failed to save unreadable image to disk: " + saveEx.getMessage());
                     // Don't report this as an exception - it's not critical to the bot's operation
                 }
@@ -1095,10 +1264,12 @@ public class ScamShield {
             else {
                 // Check for similarity against all known images and keep the one with the highest similarity score
                 ImageUtilsPrevious.PreparedComparison comparisonImage = ImageUtilsPrevious.prepareComparison(attachmentImage);
+                boolean knownScamImage;
                 synchronized (scamImages) {
                     double startTime = System.nanoTime();
                     similarityResultOld = findClosestScamImage(comparisonImage, scamImages);
                     elapsedTimeOld = (System.nanoTime() - startTime) / 1_000_000.0; // Convert to milliseconds
+                    knownScamImage = scamImages.stream().anyMatch(image -> image.hash.equals(hash));
 
                     // startTime = System.nanoTime();
                     // similarityResult = scamImages.stream().parallel()
@@ -1112,31 +1283,36 @@ public class ScamShield {
                 byte[] blackImageData = new byte[attachmentImage.getWidth() * attachmentImage.getHeight()];
                 blackCompare = comparisonImage.ssimCompare(blackImageData, attachmentImage.getWidth(), attachmentImage.getHeight());
 
-                if (similarityResultOld.similarity >= CONFIRMED_IMAGE_THRESHOLD && similarityResultOld.similarity > blackCompare)
+                if (isConfirmedImage(similarityResultOld, blackCompare))
                     result = new SimpleEntry<>("[ScamImage " + similarityResultOld.scamImageName + "]", 3);
 
-                if (similarityResult.similarity >= SUSPICIOUS_IMAGE_THRESHOLD || similarityResultOld.similarity >= SUSPICIOUS_IMAGE_THRESHOLD) {
-                    try {
-                        // The list is rarely cleared but that shouldn't be that much data
-                        synchronized (savedSuspiciousImages) {
-                            if (!savedSuspiciousImages.containsKey(hash)) {
-                                savedSuspiciousImages.put(hash, similarityResult);
-
-                                if (similarityResultOld.similarity < 0.85) {
-                                    cleanSuspiciousImages();
-                                    File outputfile = new File("suspiciousImages/" + df.format(similarityResultOld.similarity) + "_" + hash + "_" + attachment.getFileName());
-                                    imgIS.reset();
-                                    Files.copy(imgIS, outputfile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                                }
+                boolean imageAvailable = knownScamImage;
+                try {
+                    synchronized (savedSuspiciousImages) {
+                        SavedSuspiciousImage cachedImage = getSavedSuspiciousImage(hash);
+                        if (cachedImage != null)
+                            imageAvailable = true;
+                        else if (similarityResultOld.similarity < 0.85) {
+                            long now = System.currentTimeMillis();
+                            if (now >= nextSuspiciousImageCleanup) {
+                                cleanSuspiciousImages();
+                                nextSuspiciousImageCleanup = now + TimeUnit.HOURS.toMillis(1);
                             }
+                            Files.createDirectories(suspiciousImagesFolder);
+                            Path outputfile = suspiciousImagesFolder.resolve(df.format(similarityResultOld.similarity) + "_" + hash + "_" + attachment.getFileName());
+                            imgIS.reset();
+                            Files.copy(imgIS, outputfile, StandardCopyOption.REPLACE_EXISTING);
+                            SimilarityResult cachedResult = result == null ? new SimilarityResult(0.0, "none") : similarityResultOld;
+                            cacheSuspiciousImage(hash, new SavedSuspiciousImage(cachedResult, outputfile));
+                            imageAvailable = true;
                         }
                     }
-                    catch (Exception e) {
-                        ExceptionUtils.reportException("Failed to save suspicious image with hash " + hash, e);
-                    }
                 }
+                catch (IOException e) {
+                    ExceptionUtils.reportException("Failed to save suspicious image with hash " + hash, e);
+                }
+                reportPhoto(attachment, hash, similarityResult, similarityResultOld, failedToReadImage, blackCompare, elapsedTimeOld, elapsedTime, event, imageAvailable);
             }
-            reportPhoto(attachment, hash, similarityResult, similarityResultOld, failedToReadImage, blackCompare, elapsedTimeOld, elapsedTime, event);
         }
         catch (OutOfMemoryError e) {
             System.out.println("Out of memory scanning image: " + attachment.getUrl());
@@ -1157,11 +1333,30 @@ public class ScamShield {
         return result;
     }
 
+    private static SavedSuspiciousImage getSavedSuspiciousImage(String hash) {
+        SavedSuspiciousImage image = savedSuspiciousImages.get(hash);
+        if (image != null && !Files.isRegularFile(image.path, LinkOption.NOFOLLOW_LINKS)) {
+            savedSuspiciousImages.remove(hash);
+            return null;
+        }
+        return image;
+    }
+
+    private static void cacheSuspiciousImage(String hash, SavedSuspiciousImage image) {
+        savedSuspiciousImages.put(hash, image);
+        if (savedSuspiciousImages.size() > MAX_SAVED_SUSPICIOUS_IMAGES)
+            savedSuspiciousImages.remove(savedSuspiciousImages.keySet().iterator().next());
+    }
+
     private static SimilarityResult findClosestScamImage(ImageUtilsPrevious.PreparedComparison comparisonImage, List<ScamImageReference> images) {
         return images.stream().parallel()
             .map(scamImage -> new SimilarityResult(comparisonImage.ssimCompare(scamImage.ssimDataOld, scamImage.width, scamImage.height), scamImage.name))
             .max(Comparator.comparingDouble(value -> value.similarity))
             .orElse(new SimilarityResult(0.0, "none"));
+    }
+
+    private static boolean isConfirmedImage(SimilarityResult similarity, double blackCompare) {
+        return similarity.similarity >= CONFIRMED_IMAGE_THRESHOLD && similarity.similarity > blackCompare;
     }
 
     public static String checkClosestScamImage(BufferedImage attachmentImage) throws IOException, NoSuchAlgorithmException {
@@ -1189,7 +1384,7 @@ public class ScamShield {
         byte[] blackImageData = new byte[attachmentImage.getWidth() * attachmentImage.getHeight()];
         double blackCompare = comparisonImage.ssimCompare(blackImageData, attachmentImage.getWidth(), attachmentImage.getHeight());
         double blackCompareMillis = (System.nanoTime() - startTime) / 1_000_000.0;
-        boolean confirmed = closest.similarity >= CONFIRMED_IMAGE_THRESHOLD && closest.similarity > blackCompare;
+        boolean confirmed = isConfirmedImage(closest, blackCompare);
         return String.format(Locale.ROOT, "Closest image: %s%nSimilarity: %.2f%%%nBlack image similarity: %.2f%%%nConfirmed scam image: %s%nReference loading: %.2f ms%nReference comparison: %.2f ms%nBlack image comparison: %.2f ms",
             closest.scamImageName, closest.similarity * 100, blackCompare * 100, confirmed, loadMillis, comparisonMillis, blackCompareMillis);
     }
@@ -1230,7 +1425,7 @@ public class ScamShield {
         return HexFormat.of().formatHex(md.digest());
     }
 
-    private static void reportPhoto(Message.Attachment attachment, String hash, SimilarityResult similarityResult, SimilarityResult similarityResultOld, boolean failedToReadImage, double blackCompare, double elapsedTimeOld, double elapsedTime, MessageReceivedEvent event) {
+    private static void reportPhoto(Message.Attachment attachment, String hash, SimilarityResult similarityResult, SimilarityResult similarityResultOld, boolean failedToReadImage, double blackCompare, double elapsedTimeOld, double elapsedTime, MessageReceivedEvent event, boolean imageAvailable) {
         try {
             //embed for reporting the photo
             EmbedBuilder embedBuilder = new EmbedBuilder()
@@ -1278,18 +1473,98 @@ public class ScamShield {
                 embedBuilder.setColor(Color.ORANGE);
             // send the embed to the appropriate channel
             // event.getChannel().sendMessageEmbeds(embedBuilder.build()).queue();
+            Button button = Button.danger(PROMOTE_PHOTO_BUTTON + hash, "Mark as scam image").withDisabled(!imageAvailable);
             if (similarityResult.similarity > SUSPICIOUS_IMAGE_THRESHOLD || similarityResultOld.similarity > SUSPICIOUS_IMAGE_THRESHOLD)
-                JDAManager.getJDA().getTextChannelById(1536358577868898324L).sendMessageEmbeds(embedBuilder.build()).queue();
+                JDAManager.getJDA().getTextChannelById(SUSPICIOUS_PHOTO_REPORT_CHANNEL).sendMessageEmbeds(embedBuilder.build())
+                    .setComponents(ActionRow.of(button)).queue();
             else
-                JDAManager.getJDA().getTextChannelById(1525606939613200545L).sendMessageEmbeds(embedBuilder.build()).queue();
+                JDAManager.getJDA().getTextChannelById(PHOTO_REPORT_CHANNEL).sendMessageEmbeds(embedBuilder.build())
+                    .setComponents(ActionRow.of(button)).queue();
         }
         catch (Exception e) {
             ExceptionUtils.reportException("Failed reportPhoto in SS", e);
         }
     }
 
+    public static boolean handlePhotoButton(ButtonInteractionEvent event) {
+        String id = event.getComponentId();
+        if (!id.startsWith(PROMOTE_PHOTO_BUTTON))
+            return false;
+        String hash = id.substring(PROMOTE_PHOTO_BUTTON.length());
+        if (!hash.matches("[0-9a-f]{64}")) {
+            event.reply("Invalid photo hash.").setEphemeral(true).queue();
+            return true;
+        }
+        event.deferReply(true).queue(hook -> {
+            try {
+                boolean alreadyKnown;
+                boolean moved;
+                synchronized (scamImages) {
+                    synchronized (savedSuspiciousImages) {
+                        alreadyKnown = isKnownScamImage(hash, scamImagesFolder);
+                        moved = !alreadyKnown && moveSuspiciousImage(hash);
+                    }
+                }
+                if (!alreadyKnown && !moved) {
+                    hook.sendMessage("The suspicious image is no longer available on disk.").queue();
+                    return;
+                }
+                event.getMessage().editMessageComponents(ActionRow.of(event.getButton().asDisabled())).queue(null,
+                    error -> ExceptionUtils.reportException("Failed to disable photo report button", error));
+                hook.sendMessage(alreadyKnown
+                    ? "This image is already in scamImages."
+                    : "Moved the image to scamImages. It will be used in future scans.").queue();
+            }
+            catch (FileAlreadyExistsException e) {
+                hook.sendMessage("A destination file or folder already exists; the suspicious copy was not moved.").queue();
+            }
+            catch (IOException | NoSuchAlgorithmException e) {
+                ExceptionUtils.reportException("Failed to check or move suspicious image " + hash, e);
+                hook.sendMessage("Failed to check or move the image. Please check the bot logs.").queue();
+            }
+        });
+        return true;
+    }
+
+    private static boolean isKnownScamImage(String hash, Path folder) throws IOException, NoSuchAlgorithmException {
+        Files.createDirectories(folder);
+        try (var paths = Files.list(folder)) {
+            for (Path path : paths.filter(Files::isRegularFile).toList()) {
+                try (InputStream input = new BufferedInputStream(Files.newInputStream(path))) {
+                    if (hash.equals(getISHash(input)))
+                        return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean moveSuspiciousImage(String hash) throws IOException {
+        try (var paths = Files.list(suspiciousImagesFolder)) {
+            Path source = paths.filter(path -> {
+                String name = path.getFileName().toString();
+                int separator = name.indexOf('_');
+                return separator >= 0 && name.startsWith(hash + "_", separator + 1)
+                    && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS);
+            }).findFirst().orElse(null);
+            if (source == null)
+                return false;
+            String name = source.getFileName().toString();
+            int extensionIndex = name.lastIndexOf('.');
+            String extension = extensionIndex > name.indexOf('_') + hash.length() + 1 ? name.substring(extensionIndex) : "";
+            Files.createDirectories(scamImagesFolder);
+            Files.move(source, scamImagesFolder.resolve(hash + extension));
+            return true;
+        }
+        catch (NoSuchFileException e) {
+            if (!Files.exists(suspiciousImagesFolder))
+                return false;
+            throw e;
+        }
+    }
+
     private static void cleanSuspiciousImages() {
-        File[] files = new File("suspiciousImages").listFiles();
+        File[] files = suspiciousImagesFolder.toFile().listFiles();
         if (files == null)
             return;
         long cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7);

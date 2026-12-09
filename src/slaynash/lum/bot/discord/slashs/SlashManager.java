@@ -13,6 +13,7 @@ import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEve
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import slaynash.lum.bot.discord.JDAManager;
+import slaynash.lum.bot.discord.ScamShield;
 import slaynash.lum.bot.utils.ExceptionUtils;
 
 public class SlashManager {
@@ -42,6 +43,8 @@ public class SlashManager {
     }
 
     public static void buttonClicked(ButtonInteractionEvent event) {
+        if (ScamShield.handlePhotoButton(event))
+            return;
         if (!event.getChannel().canTalk()) {
             event.reply("I can't talk in this channel!").setEphemeral(true).queue();  // Ephemeral message will work even without any permissions
             return; //Lum can't talk in this channel
