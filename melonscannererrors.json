@@ -257,6 +257,10 @@
     ],
     "knownErrors": [
         {
+            "regex": ".*System\\.TypeLoadException: Could not load type of field 'MelonLoader\\.InternalUtils\\.HarmonyLogger:OrderedLogChannels'.*expected class 'HarmonyLib\\.Tools\\.Logger' in assembly '0Harmony,.*",
+            "error": "You have extra `0Harmony.dll` files in your game's install folder besides the one included with MelonLoader. Delete any `0Harmony.dll` files outside the `MelonLoader` folder, then start the game again."
+        },
+        {
             "regex": "\\[[\\d.:]+] \\[INTERNAL FAILURE] Failed to Read Unity Version from File Info or globalgamemanagers!",
             "error": "MelonLoader failed to read your Unity version and game name. Please update MelonLoader to $ML$ or delete UnityCrashHandler64.exe."
         },

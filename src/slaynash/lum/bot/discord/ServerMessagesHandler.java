@@ -241,6 +241,8 @@ public class ServerMessagesHandler {
     }
 
     public static void handle(MessageReceivedEvent event) {
+        if (event.getAuthor().getIdLong() == event.getJDA().getSelfUser().getIdLong())
+            return;
         long inputTime = System.nanoTime();
         mainHandle(event);
 

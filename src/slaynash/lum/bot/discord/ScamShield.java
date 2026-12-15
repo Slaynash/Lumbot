@@ -119,7 +119,6 @@ public class ScamShield {
             put("nitro", 1);
             put("1month", 1);
             put("3month", 1);
-            put("free", 1);
             put("!!!", 1);
             put("steamgift", 1);
             put("redeemasteam", 1);
@@ -150,7 +149,7 @@ public class ScamShield {
             put("imagesdscom", 2);
             put("withdrawyourwinnings", 2);
             put("asubscription!", 2);
-            put("10%ofyourprofits", 2);
+            put("10%ofyourprofits", 3);
             put("onlyinterestedpeople", 1);
             put("seeifitsthesameforyou", 1);
             put("itisalreadyrunningout", 2);
@@ -178,11 +177,7 @@ public class ScamShield {
             put(".*left.*game.*", 2);
             put(".*free.*nitro.*(steam|epic).*", 2);
             put(".*nitro.*free.*(steam|epic).*", 2);
-            put(".*(/[a-z0-9]{8,10}\\.(jpg|png|webp).*)", 2); // weird crypto scam
-            put(".*(\\D\\d(jpg|png|webp).*){4}", 2); // weird crypto scam
-            put(".*(image\\.(jpg|png|webp).*){4}", 2); // weird crypto scam
             put("@everyone(Hey,)?(join(((this|my)(friend's)?server)|now))?(https?//)?(discordgg|(discord(app|watchanimeattheoffice)?(com?|media)))(/invite)?/[\\w-_~$&+\\d]+(joinnow)?", 10);
-            put(".*_(https//imgurcom/.{7}){4}", 4); // weird crypto scam
         }};
     private static final Map<String, Integer> ssTermsPlus = new HashMap<>() {{
             put("ru/", 1);
@@ -466,7 +461,7 @@ public class ScamShield {
 
         final int domainAge = domainAgeCheck(event.getMessage().getContentStripped());
         if (domainAge > 0)
-            ssFoundTerms.put("domainAge", domainAge * 3);
+            ssFoundTerms.put("domainAge", domainAge);
 
         for (String url : Utils.extractUrls(message.toString())) {
             if (isGrabifyRedirect(url))
@@ -868,6 +863,7 @@ public class ScamShield {
         int count = 0;
         try {
             List<String> urls = Utils.extractUrls(message);
+            Set<String> checkedDomains = new HashSet<>();
 
             for (String url : urls) {
                 String host;
@@ -887,6 +883,8 @@ public class ScamShield {
                 if (publicSuffix.length() == 1 || publicSuffix.matches("\\d+"))
                     continue;
                 String domainLowerCase = internetDomain.topPrivateDomain().toString().toLowerCase(Locale.ROOT);
+                if (!checkedDomains.add(domainLowerCase))
+                    continue;
                 // Private suffixes can identify hosted sites rather than domains registered with a registry.
                 String registeredDomain = internetDomain.topDomainUnderRegistrySuffix().toString().toLowerCase(Locale.ROOT);
 
@@ -1299,7 +1297,7 @@ public class ScamShield {
                                 nextSuspiciousImageCleanup = now + TimeUnit.HOURS.toMillis(1);
                             }
                             Files.createDirectories(suspiciousImagesFolder);
-                            Path outputfile = suspiciousImagesFolder.resolve(df.format(similarityResultOld.similarity) + "_" + hash + "_" + attachment.getFileName());
+                            Path outputfile = suspiciousImagesFolder.resolve(suspiciousImageFileName(df.format(similarityResultOld.similarity), hash, attachment.getFileName()));
                             imgIS.reset();
                             Files.copy(imgIS, outputfile, StandardCopyOption.REPLACE_EXISTING);
                             SimilarityResult cachedResult = result == null ? new SimilarityResult(0.0, "none") : similarityResultOld;
@@ -1331,6 +1329,28 @@ public class ScamShield {
             ExceptionUtils.reportException("Failed photoCheck in SS", e);
         }
         return result;
+    }
+
+    private static String suspiciousImageFileName(String similarity, String hash, String attachmentName) {
+        String safeName = attachmentName.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+        int extensionIndex = safeName.lastIndexOf('.');
+        String extension = extensionIndex > 0 ? safeName.substring(extensionIndex) : "";
+        if (extension.getBytes(StandardCharsets.UTF_8).length > 20)
+            extension = "";
+        String baseName = extension.isEmpty() ? safeName : safeName.substring(0, extensionIndex);
+        int remainingBytes = 150 - extension.getBytes(StandardCharsets.UTF_8).length;
+        StringBuilder truncatedName = new StringBuilder();
+        for (int i = 0; i < baseName.length();) {
+            int codePoint = baseName.codePointAt(i);
+            String character = new String(Character.toChars(codePoint));
+            int bytes = character.getBytes(StandardCharsets.UTF_8).length;
+            if (bytes > remainingBytes)
+                break;
+            truncatedName.append(character);
+            remainingBytes -= bytes;
+            i += Character.charCount(codePoint);
+        }
+        return similarity + "_" + hash + "_" + truncatedName + extension;
     }
 
     private static SavedSuspiciousImage getSavedSuspiciousImage(String hash) {

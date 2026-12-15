@@ -31,7 +31,6 @@ public class Reminders extends TimerTask {
     private static final Set<Long> completed = ConcurrentHashMap.newKeySet();
 
     public void run() {
-        System.out.println("Running Reminders task...");
         // Delete only here, before reading due reminders, so a stale query cannot requeue a completed reminder.
         for (long id : completed)
             deleteCompleted(id);

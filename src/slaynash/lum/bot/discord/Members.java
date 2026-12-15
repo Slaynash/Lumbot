@@ -1,11 +1,13 @@
 package slaynash.lum.bot.discord;
 
 import java.awt.Color;
+import java.math.BigInteger;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import net.dv8tion.jda.api.EmbedBuilder;
@@ -20,6 +22,11 @@ import net.dv8tion.jda.api.events.guild.member.GuildMemberJoinEvent;
 import net.dv8tion.jda.api.events.guild.member.GuildMemberRemoveEvent;
 import net.dv8tion.jda.api.events.guild.member.update.GuildMemberUpdateNicknameEvent;
 import net.dv8tion.jda.api.events.user.update.UserUpdateNameEvent;
+import net.dv8tion.jda.api.exceptions.ErrorResponseException;
+import net.dv8tion.jda.api.requests.Route;
+import net.dv8tion.jda.api.utils.data.DataArray;
+import net.dv8tion.jda.api.utils.data.DataObject;
+import net.dv8tion.jda.internal.requests.RestActionImpl;
 import net.gcardone.junidecode.Junidecode;
 import slaynash.lum.bot.DBConnectionManagerLum;
 import slaynash.lum.bot.discord.utils.CrossServerUtils;
@@ -27,6 +34,8 @@ import slaynash.lum.bot.utils.ExceptionUtils;
 import slaynash.lum.bot.utils.Utils;
 
 public class Members {
+
+    private static final Route MEMBER_SEARCH = Route.post("guilds/{guild_id}/members-search");
 
     public static void logMemberJoin(GuildMemberJoinEvent event) {
         MessageChannelUnion report = CommandManager.getModReportChannels(event.getGuild(), "joins");
@@ -82,7 +91,7 @@ public class Members {
                 embed.addField("Rejoin count", String.valueOf(rejoinCount), false);
             }
 
-            Utils.sendEmbed(embed.build(), report);
+            sendJoinWithInvite(event, embed, report);
         }
         // Update user in the database
         try {
@@ -93,6 +102,70 @@ public class Members {
         catch (Exception e) {
             ExceptionUtils.reportException("Failed to log user join", e);
         }
+    }
+
+    private static void sendJoinWithInvite(GuildMemberJoinEvent event, EmbedBuilder embed, MessageChannelUnion report) {
+        try {
+            new RestActionImpl<String>(event.getJDA(), MEMBER_SEARCH.compile(event.getGuild().getId()),
+                    memberSearchBody(event.getUser().getId()), (response, request) -> response.getString())
+                .timeout(15, TimeUnit.SECONDS)
+                .queue(response -> {
+                    try {
+                        String invite = memberInviteInfo(DataObject.fromJson(response), event.getUser().getId());
+                        if (invite != null)
+                            embed.addField("Invite", invite, false);
+                    }
+                    catch (RuntimeException e) {
+                        ExceptionUtils.reportException("Failed to parse member join source", e);
+                    }
+                    finally {
+                        Utils.sendEmbed(embed.build(), report);
+                    }
+                }, error -> {
+                    Utils.sendEmbed(embed.build(), report);
+                    if (error instanceof ErrorResponseException responseError && responseError.getResponse().code == 403)
+                        System.out.println("Member join source unavailable in guild " + event.getGuild().getId() + ": missing access or permissions");
+                    else
+                        ExceptionUtils.reportException("Failed to retrieve member join source", error);
+                });
+        }
+        catch (RuntimeException e) {
+            Utils.sendEmbed(embed.build(), report);
+            ExceptionUtils.reportException("Failed to start member join source lookup", e);
+        }
+    }
+
+    static DataObject memberSearchBody(String memberId) {
+        return DataObject.empty()
+            .put("or_query", DataObject.empty().put("user_id",
+                DataObject.empty().put("or_query", DataArray.empty().add(new BigInteger(memberId)))))
+            .put("and_query", DataObject.empty())
+            .put("limit", 250);
+    }
+
+    static String memberInviteInfo(DataObject response, String memberId) {
+        DataArray members = response.getArray("members");
+        for (int i = 0; i < members.length(); i++) {
+            DataObject result = members.getObject(i);
+            if (!memberId.equals(result.getObject("member").getObject("user").getString("id")))
+                continue;
+
+            List<String> details = new ArrayList<>();
+            if (!result.isNull("source_invite_code")) {
+                String code = result.getString("source_invite_code");
+                if (!code.matches("[A-Za-z0-9_-]{1,100}"))
+                    throw new IllegalStateException("Invalid member invite code");
+                details.add("Invite code: `" + code + "`");
+            }
+            if (!result.isNull("inviter_id")) {
+                String inviterId = result.getString("inviter_id");
+                if (!inviterId.matches("[0-9]{1,20}"))
+                    throw new IllegalStateException("Invalid member inviter ID");
+                details.add("Created by: <@" + inviterId + ">");
+            }
+            return details.isEmpty() ? null : String.join("\n", details);
+        }
+        return null;
     }
 
     public static void logMemberLeave(GuildMemberRemoveEvent event) {
