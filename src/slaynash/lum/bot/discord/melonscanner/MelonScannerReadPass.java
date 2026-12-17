@@ -768,6 +768,9 @@ public final class MelonScannerReadPass {
     }
 
     private static boolean knownErrorCheck(MelonScanContext context) {
+        if (gameSpecificErrorCheck(context))
+            return true;
+
         for (MelonLoaderError knownError : MelonLoaderError.getKnownErrors()) {
             if (knownError.nextLineRegex() != null && context.nextLine != null && !context.nextLine.matches(knownError.nextLineRegex())) {
                 continue;
@@ -791,6 +794,10 @@ public final class MelonScannerReadPass {
                 return true;
             }
         }
+        return false;
+    }
+
+    private static boolean gameSpecificErrorCheck(MelonScanContext context) {
         Map<String, List<MelonLoaderError>> gameSpecificErrors = MelonLoaderError.getGameSpecificErrors();
         if (context.game != null && gameSpecificErrors.containsKey(context.game)) {
             for (MelonLoaderError knownGameError : gameSpecificErrors.get(context.game)) {

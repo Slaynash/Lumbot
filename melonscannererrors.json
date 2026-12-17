@@ -359,6 +359,13 @@
         }
     ],
     "gameSpecificErrors": {
+        "Jump Space": [
+            {
+                "regex": ".*Fatal Exception initializing LibCpp2IL!.*",
+                "nextLineRegex": ".*Failed to find code registration or metadata registration!.*",
+                "error": "Cpp2IL could not find Jump Space's IL2CPP registration data. Install [MJCP](https://www.nexusmods.com/jumpspace/mods/47) and try launching the game again. If MJCP is already installed, ask for help in the [MelonLoader Discord](https://discord.gg/2Wn3N2P)."
+            }
+        ],
         "BloonsTD6": [
             {
                 "regex": "\\[[\\d.:]+] \\[ERROR] System.ArgumentException: No target method specified for class NKHook6.*",
