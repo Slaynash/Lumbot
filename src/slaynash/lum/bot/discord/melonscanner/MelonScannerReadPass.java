@@ -270,7 +270,8 @@ public final class MelonScannerReadPass {
             return true;
         }
         else if (context.listingModsPlugins && context.tmpModName == null && !line.matches("\\[[\\d.:]+] -{30,}")) {
-            if (line.toLowerCase().contains("failed to ") || line.toLowerCase().contains("exception"))
+            if (context.nextLine == null || !context.nextLine.matches("\\[[\\d.:]+]( \\[MelonLoader])? by .*") ||
+                line.toLowerCase().contains("failed to ") || line.toLowerCase().contains("exception"))
                 return false;
 
             String[] split = line.split(" ", 2);
@@ -838,6 +839,8 @@ public final class MelonScannerReadPass {
 
     private static void unknownErrorCheck(MelonScanContext context) {
         String line = context.line;
+        if (line.matches("(?i)\\[[\\d.:]+] \\[WARNING] (?!\\[ERROR]).*"))
+            return;
         if (line.matches("\\[[\\d.:]+]( \\[MelonLoader])? \\[[^\\[]+] \\[(Error|ERROR)].*") && !line.matches("\\[[\\d.:]+] \\[(MelonLoader|Il2CppAssemblyGenerator)] \\[(Error|ERROR)].*")) {
             String[] split = line.split("\\[[\\d.:]+]( \\[MelonLoader])? \\[", 2);
             if (split.length < 2) return;

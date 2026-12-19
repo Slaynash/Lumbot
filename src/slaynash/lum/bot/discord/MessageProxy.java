@@ -98,7 +98,7 @@ public class MessageProxy {
             if (MelonScanner.isValidFileFormat(attachment, false)) {
                 MessageCreateData scan = MelonScanner.scanMessage(event, attachment);
                 if (scan != null) {
-                    guildchannel.sendMessage(scan).queue(s1 -> event.getChannel().sendMessage(scan).queue(s2 -> saveIDs(s2.getIdLong(), s1.getIdLong())));
+                    guildchannel.sendMessage(scan).queue(s1 -> event.getMessage().reply(scan).mentionRepliedUser(false).queue(s2 -> saveIDs(s2.getIdLong(), s1.getIdLong())));
                 }
             }
         }

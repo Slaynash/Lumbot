@@ -61,7 +61,7 @@ public final class MelonScanner {
 
         MessageCreateData message = scanMessage(messageReceivedEvent, attachment);
         if (message != null)
-            messageReceivedEvent.getChannel().sendMessage(message).queue();
+            messageReceivedEvent.getMessage().reply(message).mentionRepliedUser(messageReceivedEvent.isFromGuild()).queue();
     }
 
     public static MessageCreateData scanMessage(MessageReceivedEvent messageReceivedEvent, Attachment attachment) {
