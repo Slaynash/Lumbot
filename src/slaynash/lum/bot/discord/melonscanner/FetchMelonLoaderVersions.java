@@ -18,6 +18,7 @@ import com.google.gson.JsonParser;
 import slaynash.lum.bot.ConfigManager;
 import slaynash.lum.bot.DBConnectionManagerLum;
 import slaynash.lum.bot.Main;
+import slaynash.lum.bot.utils.ExceptionUtils;
 import slaynash.lum.bot.utils.Utils;
 
 public class FetchMelonLoaderVersions {
@@ -40,7 +41,8 @@ public class FetchMelonLoaderVersions {
                 .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 400) {
-                System.out.println("Failed to fetch MelonLoader versions from GH: " + response.statusCode());
+                if (!reportForbidden(response.statusCode(), "fetch MelonLoader releases from GitHub"))
+                    System.out.println("Failed to fetch MelonLoader versions from GH: " + response.statusCode());
                 return;
             }
             JsonArray json = JsonParser.parseString(response.body()).getAsJsonArray();
@@ -85,7 +87,8 @@ public class FetchMelonLoaderVersions {
                 .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 400) {
-                System.out.println("Failed to fetch LemonLoader versions from GH: " + response.statusCode());
+                if (!reportForbidden(response.statusCode(), "fetch LemonLoader releases from GitHub"))
+                    System.out.println("Failed to fetch LemonLoader versions from GH: " + response.statusCode());
                 return;
             }
             JsonArray json = JsonParser.parseString(response.body()).getAsJsonArray();
@@ -130,7 +133,8 @@ public class FetchMelonLoaderVersions {
                 .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 400) {
-                System.out.println("Failed to fetch MelonLoader versions from Actions: " + response.statusCode());
+                if (!reportForbidden(response.statusCode(), "fetch MelonLoader nightly builds from GitHub Actions"))
+                    System.out.println("Failed to fetch MelonLoader versions from Actions: " + response.statusCode());
                 return;
             }
             JsonArray json = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonArray("workflow_runs");
@@ -166,7 +170,8 @@ public class FetchMelonLoaderVersions {
                 .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 400) {
-                System.out.println("Failed to fetch MelonLoader versions from Actions: " + response.statusCode());
+                if (!reportForbidden(response.statusCode(), "fetch MelonLoader artifacts from GitHub Actions"))
+                    System.out.println("Failed to fetch MelonLoader versions from Actions: " + response.statusCode());
                 return;
             }
             JsonArray json = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonArray("artifacts");
@@ -205,6 +210,9 @@ public class FetchMelonLoaderVersions {
                 response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
             }
 
+            if (reportForbidden(response.statusCode(), "download MelonLoader or LemonLoader version " + version))
+                return;
+
             String net35 = "NULL";
             String net6  = "NULL";
             Files.write(ml, response.body());
@@ -231,5 +239,12 @@ public class FetchMelonLoaderVersions {
         finally {
             ml.toFile().delete();
         }
+    }
+
+    private static boolean reportForbidden(int statusCode, String operation) {
+        if (statusCode != 403)
+            return false;
+        ExceptionUtils.reportException("Failed to " + operation, "HTTP 403 Forbidden");
+        return true;
     }
 }

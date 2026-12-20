@@ -276,9 +276,11 @@ public final class MelonScannerReadPass {
 
             String[] split = line.split(" ", 2);
             if (split.length < 2) return true;
-            split = split[1].split(" v", 2);
-            context.tmpModName = ("".equals(split[0])) ? "Broken Mod" : split[0].trim();
-            context.tmpModVersion = split.length > 1 ? Version.tryParse(split[1], false).orElse(null) : null;
+            String nameAndVersion = split[1];
+            int versionStart = nameAndVersion.lastIndexOf(" v");
+            String name = versionStart < 0 ? nameAndVersion : nameAndVersion.substring(0, versionStart);
+            context.tmpModName = ("".equals(name)) ? "Broken Mod" : name.trim();
+            context.tmpModVersion = versionStart < 0 ? null : Version.tryParse(nameAndVersion.substring(versionStart + 2), false).orElse(null);
             return true;
         }
         else if (line.matches("\\[[\\d.:]+]( \\[MelonLoader])? by .*")) {
