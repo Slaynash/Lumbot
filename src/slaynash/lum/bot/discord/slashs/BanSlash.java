@@ -50,11 +50,11 @@ public class BanSlash extends Slash {
 
         User target = event.getOption("user").getAsUser();
         if (target.getIdLong() == event.getGuild().getSelfMember().getIdLong()) {
-            event.reply("I can't ban myself.").setEphemeral(true).queue();
+            event.reply("I can't ban myself.").queue();
             return;
         }
         if (target.getIdLong() == event.getUser().getIdLong()) {
-            event.reply("You can't ban yourself.").setEphemeral(true).queue();
+            event.reply("You can't ban yourself.").queue();
             return;
         }
 
@@ -88,7 +88,7 @@ public class BanSlash extends Slash {
             auditReason = auditReason.substring(0, 512);
         String finalAuditReason = auditReason;
         long finalExpiresAt = expiresAt;
-        event.deferReply(true).queue(hook -> event.getGuild().ban(target, purgeDays, TimeUnit.DAYS)
+        event.deferReply().queue(hook -> event.getGuild().ban(target, purgeDays, TimeUnit.DAYS)
             .reason(finalAuditReason)
             .queue(ignored -> {
                 try {

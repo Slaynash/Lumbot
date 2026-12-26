@@ -49,7 +49,7 @@ public class KickSlash extends Slash {
             auditReason = auditReason.substring(0, 512);
         String finalAuditReason = auditReason;
 
-        event.deferReply(true).queue(hook -> event.getGuild().retrieveMember(target).queue(member -> {
+        event.deferReply().queue(hook -> event.getGuild().retrieveMember(target).queue(member -> {
             if (!event.getGuild().getSelfMember().canInteract(member)) {
                 hook.editOriginal("I can't kick that user because they have a higher role than me.").queue();
                 return;

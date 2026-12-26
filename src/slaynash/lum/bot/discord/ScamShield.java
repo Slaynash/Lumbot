@@ -27,6 +27,7 @@ import java.security.NoSuchAlgorithmException;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.text.DecimalFormat;
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -285,7 +286,7 @@ public class ScamShield {
         );
 
     // must be lowercase
-    private static final List<String> badGuildNames = List.of("18+", "nude", "leak", "celeb", "family");
+    private static final List<String> badGuildNames = List.of("18+", "+18", "nude", "nsfw", "leak", "celeb", "family", "doll");
 
     private record ScamImageReference(String name, String hash, int width, int height, byte[] ssimData, byte[] ssimDataOld) {
     }
@@ -449,9 +450,11 @@ public class ScamShield {
             for (String invcode : event.getMessage().getInvites()) {
                 try {
                     Invite inv = Invite.resolve(event.getJDA(), invcode).complete();
-                    if (inv.getGuild() == null || inv.getGuild().getName() == null)
+                    if (inv.getGuild() == null || inv.getGuild().getName() == null) {
+                        System.out.println("Invite guild is null or has no name");
                         continue;
-                    if (badGuildNames.stream().anyMatch(s -> inv.getGuild().getName().toLowerCase().contains(s))) {
+                    }
+                    if (isBadGuildName(inv.getGuild().getName())) {
                         ssFoundTerms.put("InviteBadGuild", 2);
                     }
                 }
@@ -487,6 +490,12 @@ public class ScamShield {
         }
 
         return new ScamResults(suspiciousValue, ssFoundTerms, massPing, spamCount);
+    }
+
+    private static boolean isBadGuildName(String name) {
+        String normalized = Junidecode.unidecode(Normalizer.normalize(name, Normalizer.Form.NFKC).replaceAll("\\p{Cf}", ""))
+            .toLowerCase(Locale.ROOT);
+        return badGuildNames.stream().anyMatch(normalized::contains);
     }
 
     public static boolean checkForFishing(MessageUpdateEvent event) {
