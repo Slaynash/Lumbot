@@ -60,7 +60,7 @@ import slaynash.lum.bot.discord.MessageProxy;
 import slaynash.lum.bot.discord.Moderation;
 import slaynash.lum.bot.discord.PrivateMessagesHandler;
 import slaynash.lum.bot.discord.ReactionListener;
-import slaynash.lum.bot.discord.ScamShield;
+import slaynash.lum.bot.discord.scamshield.ScamShield;
 import slaynash.lum.bot.discord.ServerMessagesHandler;
 import slaynash.lum.bot.discord.VRCApiVersionScanner;
 import slaynash.lum.bot.discord.VerifyPair;

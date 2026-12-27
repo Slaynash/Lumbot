@@ -13,7 +13,7 @@ import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEve
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import slaynash.lum.bot.discord.JDAManager;
-import slaynash.lum.bot.discord.ScamShield;
+import slaynash.lum.bot.discord.scamshield.ScamShield;
 import slaynash.lum.bot.utils.ExceptionUtils;
 
 public class SlashManager {

@@ -1,10 +1,10 @@
-package slaynash.lum.bot.discord;
+package slaynash.lum.bot.discord.scamshield;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
-import slaynash.lum.bot.discord.ScamShield.ScamResults;
+import slaynash.lum.bot.discord.scamshield.ScamShield.ScamResults;
 
 public class HandledServerMessageContext {
 

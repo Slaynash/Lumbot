@@ -279,7 +279,7 @@ public final class MelonScannerReadPass {
             String nameAndVersion = split[1];
             int versionStart = nameAndVersion.lastIndexOf(" v");
             String name = versionStart < 0 ? nameAndVersion : nameAndVersion.substring(0, versionStart);
-            context.tmpModName = ("".equals(name)) ? "Broken Mod" : name.trim();
+            context.tmpModName = (name.isEmpty()) ? "Broken Mod" : name.trim();
             context.tmpModVersion = versionStart < 0 ? null : Version.tryParse(nameAndVersion.substring(versionStart + 2), false).orElse(null);
             return true;
         }

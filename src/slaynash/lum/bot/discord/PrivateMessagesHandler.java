@@ -4,6 +4,7 @@ import java.util.List;
 
 import net.dv8tion.jda.api.entities.Message.Attachment;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
+import slaynash.lum.bot.discord.scamshield.ScamShield;
 
 public class PrivateMessagesHandler {
     public static final String LOG_IDENTIFIER = "PrivateMessagesHandler";

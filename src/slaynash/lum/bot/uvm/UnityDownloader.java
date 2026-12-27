@@ -426,7 +426,8 @@ public class UnityDownloader {
     }
 
     private static boolean extractFiles(String outputPath, String zipPath, String internalPath, boolean isPkg,
-                                        boolean useNsisExtractor, boolean preserveFilePaths) throws IOException, InterruptedException {
+                                        boolean useNsisExtractor, boolean preserveFilePaths) throws IOException, InterruptedException
+    {
         if (useNsisExtractor)
             return runProgram("UnityNSISReader", "sh", "-c", "mono unityversionsmonitor/UnityNSISReader.exe \"-f" + zipPath + "\" \"-o" + outputPath + "\" \"-r" + internalPath + "\"") == 0;
 
