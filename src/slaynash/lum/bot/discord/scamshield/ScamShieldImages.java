@@ -181,6 +181,10 @@ final class ScamShieldImages {
             try {
                 decodedImage = ScamImageDecoder.read(imgIS);
             }
+            catch (ScamImageDecoder.AnimationLimitException e) {
+                System.out.println("Skipping animation in photoCheck: " + attachment.getUrl() + " (" + e.getMessage() + ")");
+                return null;
+            }
             catch (javax.imageio.IIOException e) {
                 // Corrupt or truncated image data sent by a user, nothing we can scan
                 System.out.println("Corrupt image in attachment: " + attachment.getUrl() + " (" + e.getMessage() + ")");

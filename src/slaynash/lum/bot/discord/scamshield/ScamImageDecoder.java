@@ -22,11 +22,17 @@ import dev.matrixlab.webp4j.WebPCodec;
 
 final class ScamImageDecoder {
     private static final long MAX_PIXELS = 25_000_000L;
-    private static final long MAX_ANIMATION_PIXELS = 50_000_000L;
-    private static final int MAX_FRAMES = 100;
+    private static final long MAX_ANIMATION_PIXELS = 100_000_000L;
+    private static final int MAX_FRAMES = 200;
     private static final int MAX_BYTES = 32 * 1024 * 1024;
 
     record Image(BufferedImage image, boolean animated) {}
+
+    static final class AnimationLimitException extends IOException {
+        AnimationLimitException(String message) {
+            super(message);
+        }
+    }
 
     private ScamImageDecoder() {}
 
@@ -46,7 +52,7 @@ final class ScamImageDecoder {
     private static byte[] readBounded(InputStream input) throws IOException {
         byte[] bytes = input.readNBytes(MAX_BYTES + 1);
         if (bytes.length > MAX_BYTES)
-            throw new IOException("Animation exceeds the compressed size limit");
+            throw new AnimationLimitException("Animation exceeds the compressed size limit");
         return bytes;
     }
 
@@ -70,8 +76,10 @@ final class ScamImageDecoder {
                 canvasHeight = uint24(data, position + 15) + 1;
             }
             else if (matches(data, position, "ANMF")) {
-                if (size < 16 || ++count > MAX_FRAMES)
-                    throw new IOException("Invalid or oversized WebP animation");
+                if (size < 16)
+                    throw new IOException("Invalid WebP animation frame");
+                if (++count > MAX_FRAMES)
+                    throw new AnimationLimitException("Animation exceeds the frame limit");
                 int width = uint24(data, position + 14) + 1;
                 int height = uint24(data, position + 17) + 1;
                 int duration = uint24(data, position + 20);
@@ -200,9 +208,10 @@ final class ScamImageDecoder {
 
     private static void checkAnimationSize(int width, int height, int count) throws IOException {
         long pixels = (long) width * height;
-        if (width <= 0 || height <= 0 || count <= 0 || count > MAX_FRAMES
-            || pixels > MAX_PIXELS || pixels * count > MAX_ANIMATION_PIXELS)
-            throw new IOException("Animation exceeds the frame or pixel limit");
+        if (width <= 0 || height <= 0 || count <= 0)
+            throw new IOException("Invalid animation dimensions or frame count");
+        if (count > MAX_FRAMES || pixels > MAX_PIXELS || pixels * count > MAX_ANIMATION_PIXELS)
+            throw new AnimationLimitException("Animation exceeds the frame or pixel limit (" + width + "x" + height + ", " + count + " frames)");
     }
 
     private static Node child(Node parent, String name) throws IOException {
