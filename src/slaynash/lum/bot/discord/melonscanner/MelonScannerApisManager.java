@@ -5,12 +5,21 @@ import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.sql.ResultSet;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -63,6 +72,8 @@ public class MelonScannerApisManager {
     public static final List<String> badPlugin = new ArrayList<>();
 
     private static final List<MelonScannerApi> apis = new ArrayList<>();
+    private static final MelonScannerApi btd6Api = new MelonScannerApi("BloonsTD6", "btd6_inferno", "https://1330studios.com/btd6_info.json");
+    private static final Path btd6Cache = Path.of("storage", "btd6_info.json");
 
     private static final Gson gson = new Gson();
     private static Globals server_globals;
@@ -73,7 +84,7 @@ public class MelonScannerApisManager {
 
     static {
         apis.add(new MelonScannerApi("Audica", "audica_ahriana", "https://raw.githubusercontent.com/Ahriana/AudicaModsDirectory/main/api.json"));
-        apis.add(new MelonScannerApi("BloonsTD6", "btd6_inferno", "https://1330studios.com/btd6_info.json"));
+        apis.add(btd6Api);
         apis.add(new ThunderstoreApi("BONELAB", "bonelab"));
         apis.add(new ThunderstoreApi("BONEWORKS", "boneworks"));
         apis.add(new MelonScannerApi("ChilloutVR", "vrcmg", "https://api.cvrmg.com/v1/mods"));
@@ -106,11 +117,21 @@ public class MelonScannerApisManager {
                 }
             };
 
-            Main.SCHEDULER.scheduleAtFixedRate(task, i++ * 5L, 5 * 60, TimeUnit.SECONDS);
+            if (api == btd6Api) {
+                taskExecutor.submit(() -> loadBtd6Cache(api));
+                scheduleBtd6Refresh(task);
+                i++;
+            }
+            else
+                Main.SCHEDULER.scheduleAtFixedRate(task, i++ * 5L, 5 * 60, TimeUnit.SECONDS);
         }
     }
 
     public static void fetchAPI(MelonScannerApi api) {
+        fetchAPI(api, null);
+    }
+
+    private static void fetchAPI(MelonScannerApi api, String cachedResponse) {
         // We use a temp Map to avoid clearing the common one
         //Map<String, List<MelonApiMod>> gamesTemp = new HashMap<>();
 
@@ -168,6 +189,7 @@ public class MelonScannerApisManager {
             final int maxEmptyResponseRetries = 3;
 
             List<MelonApiMod> apiMods = new ArrayList<>();
+            String btd6Response = null;
 
             while (!doneFetching) {
 
@@ -180,8 +202,13 @@ public class MelonScannerApisManager {
 
                 HttpRequest request = builder.build();
 
-                HttpResponse<byte[]> response = Utils.downloadRequest(request, api.game + " : " + api.name);
-                byte[] responseBody = response.body();
+                byte[] responseBody;
+                if (cachedResponse != null)
+                    responseBody = cachedResponse.getBytes(StandardCharsets.UTF_8);
+                else if (api == btd6Api)
+                    responseBody = downloadBtd6(request);
+                else
+                    responseBody = Utils.downloadRequest(request, api.game + " : " + api.name).body();
                 if (api.isGZip) {
                     ByteArrayOutputStream decompressedStream = new ByteArrayOutputStream();
                     try (GZIPInputStream gis = new GZIPInputStream(new ByteArrayInputStream(responseBody))) {
@@ -196,9 +223,9 @@ public class MelonScannerApisManager {
 
                     responseBody = decompressedStream.toByteArray();
                 }
-                String responseString = new String(responseBody).trim();
+                String responseString = (api == btd6Api ? new String(responseBody, StandardCharsets.UTF_8) : new String(responseBody)).trim();
                 if (responseString.isEmpty()) {
-                    if (++emptyResponseRetries <= maxEmptyResponseRetries) {
+                    if (api != btd6Api && ++emptyResponseRetries <= maxEmptyResponseRetries) {
                         Thread.sleep(2 * 1000);
                         continue;
                     }
@@ -215,7 +242,7 @@ public class MelonScannerApisManager {
                     || data.isJsonObject() && data.getAsJsonObject().isEmpty()
                     || data.isJsonArray() && data.getAsJsonArray().isEmpty())
                 {
-                    if (++emptyResponseRetries <= maxEmptyResponseRetries) {
+                    if (api != btd6Api && ++emptyResponseRetries <= maxEmptyResponseRetries) {
                         Thread.sleep(2 * 1000);
                         continue;
                     }
@@ -316,6 +343,8 @@ public class MelonScannerApisManager {
                     if (api.maxPagination <= 0 || modsCount < api.maxPagination) {
                         doneFetching = true;
                     }
+                    if (api == btd6Api && cachedResponse == null && modsCount > 0)
+                        btd6Response = responseString;
                 }
 
                 if (erroringAPIs.stream().anyMatch(entry -> entry.getKey() == api)) {
@@ -336,6 +365,18 @@ public class MelonScannerApisManager {
                     api.cachedMods = apiMods;
                 }
             }
+
+            if (btd6Response != null) {
+                try {
+                    saveBtd6Cache(btd6Cache, btd6Response);
+                }
+                catch (IOException e) {
+                    ExceptionUtils.reportException("Failed to save BloonsTD6 API cache", e);
+                }
+            }
+
+            if (api == btd6Api && apiMods.isEmpty())
+                return;
 
             // Update stored api datas
 
@@ -537,6 +578,73 @@ public class MelonScannerApisManager {
             }
 
             return mod != null ? mod.downloadLink() : null;
+        }
+    }
+
+    static Instant nextBtd6Refresh(Instant now) {
+        Instant next = now.atOffset(ZoneOffset.UTC).toLocalDate().atTime(LocalTime.of(3, 30)).toInstant(ZoneOffset.UTC);
+        return next.isBefore(now) ? next.plus(1, ChronoUnit.DAYS) : next;
+    }
+
+    private static void scheduleBtd6Refresh(Runnable task) {
+        Instant now = Instant.now();
+        long delay = Duration.between(now, nextBtd6Refresh(now)).toNanos();
+        Main.SCHEDULER.schedule(() -> {
+            try {
+                task.run();
+            }
+            finally {
+                scheduleBtd6Refresh(task);
+            }
+        }, delay, TimeUnit.NANOSECONDS);
+    }
+
+    private static void loadBtd6Cache(MelonScannerApi api) {
+        try {
+            String cachedResponse = readBtd6Cache(btd6Cache);
+            if (cachedResponse == null)
+                System.out.println("No BloonsTD6 API cache; fetching now");
+            fetchAPI(api, cachedResponse);
+        }
+        catch (IOException e) {
+            ExceptionUtils.reportException("Failed to read BloonsTD6 API cache", e);
+        }
+    }
+
+    static String readBtd6Cache(Path cache) throws IOException {
+        try {
+            return Files.readString(cache, StandardCharsets.UTF_8);
+        }
+        catch (NoSuchFileException e) {
+            return null;
+        }
+    }
+
+    static void saveBtd6Cache(Path cache, String response) throws IOException {
+        Files.createDirectories(cache.getParent());
+        Path temp = Files.createTempFile(cache.getParent(), "btd6_info-", ".tmp");
+        try {
+            Files.writeString(temp, response, StandardCharsets.UTF_8);
+            try {
+                Files.move(temp, cache, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            }
+            catch (AtomicMoveNotSupportedException e) {
+                Files.move(temp, cache, StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+        finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    static byte[] downloadBtd6(HttpRequest request) throws IOException, InterruptedException {
+        try (HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
+            .connectTimeout(Duration.ofSeconds(15)).build())
+        {
+            HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() < 200 || response.statusCode() >= 300)
+                throw new IOException("HTTP " + response.statusCode() + " fetching " + request.uri());
+            return response.body();
         }
     }
 }
