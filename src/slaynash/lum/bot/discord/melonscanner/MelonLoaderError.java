@@ -37,15 +37,15 @@ public record MelonLoaderError(String regex, String error, String nextLineRegex,
 
 
     public MelonLoaderError(String error) {
-        this(null, null, null, error);
+        this(null, error, null, null);
     }
 
     public MelonLoaderError(String regex, String error) {
-        this(null, null, regex, error);
+        this(regex, error, null, null);
     }
 
     public MelonLoaderError(String regex, String error, String nextLineRegex) {
-        this(nextLineRegex, null, regex, error);
+        this(regex, error, nextLineRegex, null);
     }
 
     @Override

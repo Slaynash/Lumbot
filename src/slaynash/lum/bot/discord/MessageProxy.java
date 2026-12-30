@@ -74,11 +74,12 @@ public class MessageProxy {
                 mutuals = mutuals.substring(0, Message.MAX_CONTENT_LENGTH);
             }
 
+            EmbedBuilder welcomeEmbed = new EmbedBuilder()
+                    .setTitle("Your messages are proxied to the devs")
+                    .setDescription("All messages you send here are forwarded to the devs. It is okay to send MelonLoader logs, ask questions, or cute cats.");
+            event.getChannel().sendMessageEmbeds(welcomeEmbed.build()).queue();
+
             if (sb.toString().isBlank()) {
-                EmbedBuilder welcomeEmbed = new EmbedBuilder()
-                        .setTitle("Your messages are proxied to the devs")
-                        .setDescription("All messages you send here are forwarded to the devs. It is okay to send MelonLoader logs, ask questions, or memes.");
-                event.getChannel().sendMessageEmbeds(welcomeEmbed.build()).queue();
                 guildchannel.sendMessage(mutuals).queue();
             }
             else {

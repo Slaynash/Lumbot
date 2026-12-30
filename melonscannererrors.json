@@ -219,6 +219,10 @@
             "error": "Illegal char in path. Please remove any double byte characters from the path like Japanese or ü."
         },
         {
+            "regex": "\\[[\\d.:]+] \\[ERROR] \\[MelonLoader\\.Bootstrap] No compatible \\.NET 6 runtime was found, and this build does not download one\\.",
+            "error": "Missing .NET 6.0. Please install [.NET Runtime 6.0](https://aka.ms/dotnet-core-applaunch?framework=Microsoft.WindowsDesktop.App&framework_version=6.0.0&arch=%arch%&rid=win10-%arch%&gui=true)."
+        },
+        {
             "regex": ".*il2cpp_init detour failed: One of the dependent libraries is missing.",
             "error": "Missing .NET 6.0. Please install [.NET Runtime 6.0](https://aka.ms/dotnet-core-applaunch?framework=Microsoft.WindowsDesktop.App&framework_version=6.0.0&arch=%arch%&rid=win10-%arch%&gui=true)."
         },
