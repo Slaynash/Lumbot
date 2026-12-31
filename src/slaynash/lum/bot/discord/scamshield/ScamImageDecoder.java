@@ -6,8 +6,10 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 
 import javax.imageio.ImageIO;
@@ -19,6 +21,7 @@ import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 
 import dev.matrixlab.webp4j.WebPCodec;
+import dev.matrixlab.webp4j.internal.NativeWebP;
 
 final class ScamImageDecoder {
     private static final long MAX_PIXELS = 25_000_000L;
@@ -95,10 +98,77 @@ final class ScamImageDecoder {
         checkAnimationSize(canvasWidth, canvasHeight, count);
         if (selected < 0)
             throw new IOException("WebP animation has no frames");
+        if (!WebpNativeSupport.AVAILABLE)
+            return new Image(readWebpFrames(data, (int) end, canvasWidth, canvasHeight, selected), true);
         var animation = WebPCodec.decodeAnimatedWebP(data);
         if (animation.getFrameCount() != count || animation.getFrames().size() != count)
             throw new IOException("WebP frame count does not match container");
         return new Image(animation.getFrames().get(selected).getImage(), true);
+    }
+
+    private static final class WebpNativeSupport {
+        private static final boolean AVAILABLE = isAvailable();
+
+        private static boolean isAvailable() {
+            if (NativeWebP.isAvailable())
+                return true;
+            System.out.println("Native animated WebP decoder unavailable; using ImageIO frame decoder: " + NativeWebP.unavailabilityCause());
+            return false;
+        }
+    }
+
+    private static BufferedImage readWebpFrames(byte[] data, int end, int canvasWidth, int canvasHeight, int selected) throws IOException {
+        BufferedImage canvas = new BufferedImage(canvasWidth, canvasHeight, BufferedImage.TYPE_INT_ARGB);
+        int frame = 0;
+        for (int position = 12; position + 8 <= end;) {
+            int size = (int) uint32(data, position + 4);
+            if (matches(data, position, "ANMF")) {
+                int x = 2 * uint24(data, position + 8);
+                int y = 2 * uint24(data, position + 11);
+                int width = uint24(data, position + 14) + 1;
+                int height = uint24(data, position + 17) + 1;
+                if ((long) x + width > canvasWidth || (long) y + height > canvasHeight)
+                    throw new IOException("WebP frame exceeds its canvas");
+                int flags = data[position + 23] & 255;
+                BufferedImage image = readWebpFrame(data, position + 24, size - 16, width, height);
+                Graphics2D graphics = canvas.createGraphics();
+                try {
+                    graphics.setComposite((flags & 2) != 0 ? AlphaComposite.Src : AlphaComposite.SrcOver);
+                    graphics.drawImage(image, x, y, null);
+                }
+                finally {
+                    graphics.dispose();
+                }
+                if (frame++ == selected)
+                    return canvas;
+                if ((flags & 1) != 0)
+                    fillBackground(canvas, x, y, width, height, null);
+            }
+            position += 8 + size + (size & 1);
+        }
+        throw new IOException("Selected WebP frame was not found");
+    }
+
+    private static BufferedImage readWebpFrame(byte[] data, int offset, int length, int width, int height) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream(length + 30);
+        output.write("RIFF".getBytes(StandardCharsets.US_ASCII));
+        writeLittleEndian(output, 22 + length, 4);
+        output.write("WEBPVP8X".getBytes(StandardCharsets.US_ASCII));
+        writeLittleEndian(output, 10, 4);
+        output.write(data[20] & 0x10);
+        writeLittleEndian(output, 0, 3);
+        writeLittleEndian(output, width - 1, 3);
+        writeLittleEndian(output, height - 1, 3);
+        output.write(data, offset, length);
+        BufferedImage image = ImageIO.read(new ByteArrayInputStream(output.toByteArray()));
+        if (image == null || image.getWidth() != width || image.getHeight() != height)
+            throw new IOException("Unsupported or invalid WebP animation frame");
+        return image;
+    }
+
+    private static void writeLittleEndian(ByteArrayOutputStream output, int value, int bytes) {
+        for (int i = 0; i < bytes; i++)
+            output.write((value >>> (i * 8)) & 255);
     }
 
     private static Image readGif(byte[] data) throws IOException {

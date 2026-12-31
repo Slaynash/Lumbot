@@ -42,6 +42,7 @@ import net.dv8tion.jda.api.components.buttons.Button;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
+import net.dv8tion.jda.api.utils.FileProxy;
 import slaynash.lum.bot.discord.JDAManager;
 import slaynash.lum.bot.utils.ExceptionUtils;
 import slaynash.lum.bot.utils.ImageUtilsPrevious;
@@ -404,7 +405,7 @@ final class ScamShieldImages {
     private static InputStream downloadWithRetry(Message.Attachment attachment) throws Exception {
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
-                return attachment.getProxy().download().get();
+                return new FileProxy(attachment.getUrl()).download().get();
             }
             catch (InterruptedException e) {
                 // Scan was canceled (e.g. message handling interrupted); not an error
